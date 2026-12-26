@@ -5,7 +5,7 @@ import {
   Settings,
   ArrowUpRight,
   Clock3,
-  Info,
+  BookOpen,
   Images,
   Shuffle,
   Layers,
@@ -31,11 +31,15 @@ import {
   Focus,
 } from "lucide-react";
 import "@fontsource-variable/manrope";
+import office from "./media/office.webp";
+import verdict from "./media/verdict.webp";
+import { verdictScore } from "./verdict.js";
 import portrait from "./media/welcome.png";
 import bank from "./bank.json";
 import "./style.css";
 import Deck, { DeckOptions, subset } from "./Deck.jsx";
 import Figure from "./Figure.jsx";
+import "./layout.css";
 
 const files = import.meta.glob("./photos/*", {
   eager: true,
@@ -44,7 +48,7 @@ const files = import.meta.glob("./photos/*", {
 const photos = Object.fromEntries(
   Object.entries(files).map(([k, v]) => [Number(k.match(/image(\d+)/)[1]), v]),
 );
-const title = "Безумная Микробиология";
+
 const topics = [
   "Вирусология",
   "Микология и протозоология",
@@ -81,12 +85,19 @@ const byId = Object.fromEntries(bank.map((x) => [x.id, x])),
   examDrugs = drugs.filter((x) => !x.extra);
 for (const q of photoDrugs) byId[q.id] = q;
 const modes = [
-  ["topics", ListChecks, "Тема целиком или короткая серия", "#72d8ff"],
-  ["marathon", Zap, "Все тесты с сохранением", "#ffda63"],
-  ["case", Stethoscope, "Решение задач и карточки", "#cd95ff"],
-  ["drug", Microscope, "Состав и применение без фото", "#55ebe0"],
-  ["photo", Images, "Визуальная практика вне экзамена", "#bafa4c"],
-  ["errors", Focus, "Повтор сложных заданий", "#ff8d97"],
+  [
+    "topics",
+    ListChecks,
+    topics.length +
+      " тем · " +
+      tests.length.toLocaleString("ru-RU") +
+      " заданий",
+  ],
+  ["marathon", Zap, "Все задания подряд"],
+  ["case", Stethoscope, cases.length + " задач и карточки"],
+  ["drug", Microscope, "Состав и применение"],
+  ["photo", Images, "Распознавание по фото"],
+  ["errors", Focus, "Повторить сложные вопросы"],
 ];
 const key = "madMicro.1";
 function empty() {
@@ -204,22 +215,17 @@ function submit(d, r) {
 function Brand() {
   return (
     <svg
-      viewBox="0 0 52 52"
-      width="46"
-      height="46"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="3"
-      strokeLinecap="round"
+      viewBox="0 0 69 36"
+      width="60"
+      height="32"
+      fill="currentColor"
       aria-hidden="true"
     >
-      <g transform="rotate(43 26 26)">
-        <rect x="14" y="4" width="24" height="44" rx="12" />
-        {[14, 22, 30, 38].map((y) => (
-          <path key={y} d={"M10 " + y + "h4 M38 " + y + "h4"} />
-        ))}
-        <path d="M26 0v4m0 44v4M14 4l3 4m18 36 3 4M38 4l-3 4M17 44l-3 4M22 18l1-3m7 6h.1M22 28h.1m7 3-1 4M22 39h.1" />
-      </g>
+      <path
+        fillRule="evenodd"
+        d="M1 1h26v7H9v5h9a11 11 0 0 1 0 22H1zm8 19v8h8a4 4 0 0 0 0-8z"
+      />
+      <path d="M29 35V1h8l11 15L59 1h9v34h-8V13L48 29 37 14v21z" />
     </svg>
   );
 }
@@ -255,7 +261,7 @@ function Line({ a, b }) {
     </div>
   );
 }
-function Modal({ children, close, wide = false, locked = false }) {
+function Modal({ children, close, wide = false, locked = false, labelledBy }) {
   const ref = useRef();
   useEffect(() => {
     const el = ref.current;
@@ -265,6 +271,7 @@ function Modal({ children, close, wide = false, locked = false }) {
   return (
     <dialog
       ref={ref}
+      aria-labelledby={labelledBy}
       className={wide ? "wide" : ""}
       onCancel={(e) => {
         e.preventDefault();
@@ -735,8 +742,9 @@ function App() {
     window.scrollTo(0, 0);
   }
   function finish() {
+    const score = verdictScore(active, byId);
     edit((r, d) => submit(d, r));
-    show("");
+    show(score === null ? "" : "verdict");
     window.scrollTo(0, 0);
   }
   function continuation(k) {
@@ -763,13 +771,19 @@ function App() {
     );
   }
   function home() {
+    const finished = tests.filter((q) => db.stats[q.id]?.n).length;
     return (
       <>
-        <section className="hero">
-          <h1>Пробный экзамен</h1>
+        <section className="hero" aria-labelledby="exam-heading">
+          <div className="cover" aria-hidden="true">
+            <img src={office} fetchPriority="high" alt="" />
+          </div>
+          <h1 id="exam-heading">
+            Пробный <b>экзамен</b>
+          </h1>
           <div className="spec">
             <b>
-              <Clock3 size={23} />
+              <Clock3 size={18} />
               {exam && !exam.done ? clock : "55 минут"}
             </b>
             <span>30 тестов · 1 задача · 1 препарат</span>
@@ -777,11 +791,10 @@ function App() {
           <div className="actions">
             <button className="primary big" onClick={() => open("exam")}>
               {exam && !exam.done ? "Продолжить" : "Начать экзамен"}{" "}
-              <ArrowUpRight />
+              <ArrowUpRight size={20} />
             </button>
             <button className="text white" onClick={() => show("method")}>
-              <Info size={21} />
-              Методика
+              <BookOpen strokeWidth={1.6} size={19} /> Методика
             </button>
           </div>
         </section>
@@ -794,19 +807,26 @@ function App() {
             <ChevronRight />
           </button>
         )}
-        <h2 className="modeTitle">Режимы подготовки</h2>
+        <div className="modeTitle">
+          <h2>Режимы подготовки</h2>
+          <button className="studyProgress" onClick={() => go("progress")}>
+            <span>
+              Пройдено{" "}
+              <b>
+                {finished} из {tests.length.toLocaleString("ru-RU")}
+              </b>
+            </span>
+            <Line a={finished} b={tests.length} />
+            <ChevronRight size={16} />
+          </button>
+        </div>
         <div className="grid">
-          {modes.map(([k, I, desc, color]) => {
+          {modes.map(([k, I, desc]) => {
             const r = db.runs[k] || db.runs["cards-" + k];
             return (
-              <button
-                key={k}
-                className="mode card"
-                style={{ "--c": color }}
-                onClick={() => open(k)}
-              >
+              <button key={k} className="mode" onClick={() => open(k)}>
                 <span className="tile">
-                  <I size={36} strokeWidth={2} />
+                  <I size={30} strokeWidth={1.5} />
                 </span>
                 <span className="caption">
                   <b>{names[k]}</b>
@@ -815,12 +835,10 @@ function App() {
                       ? "Продолжить · " + (r.index + 1) + " из " + r.ids.length
                       : k === "errors" && errors.length
                         ? "К повторению · " + errors.length
-                        : k === "marathon"
-                          ? "Все " + tests.length + " заданий с сохранением"
-                          : desc}
+                        : desc}
                   </span>
                 </span>
-                <ArrowUpRight className="corner" size={21} />
+                <ArrowUpRight className="corner" size={18} strokeWidth={1.6} />
               </button>
             );
           })}
@@ -1315,7 +1333,11 @@ function App() {
             </>
           ) : (
             <p>
-              Правильных ответов и усвоенных карточек · {pct(sum(r), total)}%
+              Верных ответов ·{" "}
+              {(Math.floor((sum(r) * 1000) / total) / 10).toLocaleString(
+                "ru-RU",
+              )}
+              %
             </p>
           )}
           <div className="actions">
@@ -1383,6 +1405,14 @@ function App() {
                     value={r.points[id] ?? ""}
                     onChange={(ev) => {
                       const score = +ev.target.value;
+                      const projected = {
+                        ...r,
+                        points: { ...r.points, [id]: score },
+                      };
+                      const warn =
+                        !r.verdictShown &&
+                        verdictScore(projected, byId) !== null;
+                      if (warn) show("verdict");
                       edit((t, d) => {
                         const old = t.points[id];
                         if (old !== undefined) {
@@ -1390,6 +1420,7 @@ function App() {
                           d.stats[id].right -= Number(old === max);
                         }
                         t.points[id] = score;
+                        if (warn) t.verdictShown = true;
                         logScore(d, id, score === max);
                         record(d, t);
                       });
@@ -1415,7 +1446,9 @@ function App() {
               </article>
             );
           })}
-        <h2>Разбор ответов</h2>
+        <h2 tabIndex={-1} id="review">
+          Разбор ответов
+        </h2>
         {!!r.earlier?.length && (
           <small>
             В этой попытке есть ответы из предыдущей версии. Обновлены задания{" "}
@@ -1442,6 +1475,41 @@ function App() {
     );
   }
   function popup() {
+    if (modal === "verdict") {
+      const score = verdictScore(active, byId);
+      return (
+        <div className="verdict">
+          <img src={verdict} alt="Ассистент Чумарев выносит шуточный вердикт" />
+          <div>
+            <span>{score?.toLocaleString("ru-RU")} из 100</span>
+            <h2 id="verdict-title">
+              Вы опозорили кафедру.
+              <br />
+              Вы будете расстреляны.
+            </h2>
+            <button
+              className="primary"
+              onClick={() => {
+                close();
+                requestAnimationFrame(() => {
+                  const review = document.getElementById("review");
+                  review?.focus({ preventScroll: true });
+                  review?.scrollIntoView({
+                    behavior: matchMedia("(prefers-reduced-motion: reduce)")
+                      .matches
+                      ? "instant"
+                      : "smooth",
+                  });
+                });
+              }}
+            >
+              К разбору ответов <ArrowRight size={18} />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     if (["welcome", "first", "splash"].includes(modal))
       return (
         <div className="welcome">
@@ -1680,18 +1748,25 @@ function App() {
       <header>
         <button className="brand" onClick={() => go("home")}>
           <Brand />
-          {title}
+          <span>
+            Безумная
+            <br />
+            Микробиология
+          </span>
         </button>
-        <nav>
+        <nav aria-label="Основная навигация">
           {[
             ["home", "Главная"],
             ["topics", "Темы"],
+            ["marathon", "Марафон"],
             ["progress", "Прогресс"],
           ].map(([k, v]) => (
             <button
-              className={page === k ? "current" : ""}
+              aria-current={
+                page === k || page === target(k) ? "page" : undefined
+              }
               key={k}
-              onClick={() => go(k)}
+              onClick={() => (k === "home" ? go(k) : open(k))}
             >
               {v}
             </button>
@@ -1717,12 +1792,12 @@ function App() {
           страницы.
         </p>
       )}
-      {exam && !exam.done && page !== "exam" && (
+      {exam && !exam.done && page !== "exam" && page !== "home" && (
         <button className="timer alert" onClick={() => resume("exam")}>
           <Clock3 size={17} /> Вернуться к экзамену · {clock}
         </button>
       )}
-      <main>
+      <main key={"page-" + page} className={page === "home" ? "homepage" : ""}>
         {active ? (
           active.flash && !active.done ? (
             <Deck
@@ -1764,6 +1839,7 @@ function App() {
       {modal && (
         <Modal
           key={modal}
+          labelledBy={modal === "verdict" ? "verdict-title" : undefined}
           close={close}
           locked={modal === "first"}
           wide={["welcome", "first", "splash"].includes(modal)}

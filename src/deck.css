@@ -26,7 +26,7 @@
 .deckIcon,
 .deckPic button {
   border: 1px solid var(--border);
-  background: #102030;
+  background: #242423;
   width: 42px;
   height: 42px;
   border-radius: 13px;
@@ -49,7 +49,7 @@
   gap: 14px;
 }
 .deckLine {
-  background: #1d3040;
+  background: #30302e;
   height: 6px;
   border-radius: 8px;
   overflow: hidden;
@@ -85,7 +85,7 @@
   --spin: 24deg;
 }
 .g0 {
-  --tone: #adbed1;
+  --tone: #bab9b4;
 }
 .counts span,
 .face small {
@@ -109,7 +109,7 @@
 .deckPanel select {
   width: 100%;
   min-height: 44px;
-  background: #102131;
+  background: #242423;
   border: 1px solid var(--border);
   padding: 8px 10px;
   border-radius: 11px;
@@ -127,8 +127,8 @@
 .ratings button {
   background: linear-gradient(
     150deg,
-    color-mix(in srgb, var(--tone) 21%, #081624),
-    color-mix(in srgb, var(--tone) 7%, #081624)
+    color-mix(in srgb, var(--tone) 21%, #242423),
+    color-mix(in srgb, var(--tone) 7%, #242423)
   );
   color: var(--tone);
   border: 1px solid color-mix(in srgb, var(--tone) 56%, transparent);
@@ -137,7 +137,7 @@
 }
 .deckGrid .g0 {
   border-color: var(--border);
-  background: #112132;
+  background: #242423;
 }
 .deckGrid [aria-current="true"] {
   outline: 2px solid var(--accent);
@@ -160,8 +160,8 @@
   content: "";
   position: absolute;
   inset: 10% 3% -7px;
-  background: #10313c;
-  border: 1px solid #27505a;
+  background: #242423;
+  border: 1px solid #40403d;
   border-radius: 24px;
 }
 .sheet,
@@ -199,19 +199,19 @@
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   padding: 22px 30px;
-  border: 1px solid #267480;
+  border: 1px solid #40403d;
   border-radius: 24px;
-  background: linear-gradient(130deg, #103944, #041824);
-  box-shadow: inset 0 0 42px #34ddc50b;
+  background: var(--pane);
+  box-shadow: inset 0 0 42px #efeeb40b;
 }
 .front {
   background:
-    linear-gradient(20deg, #061823 5%, #072634e8 50%, #05242c55),
-    #061a24 url(./media/hero.png) right top/auto 87% no-repeat;
+    linear-gradient(25deg, #222220 12%, #252521ed 55%, #252521b0),
+    #222220 url(./media/hero.png) right top/auto 87% no-repeat;
 }
 .reverse {
   transform: rotateY(180deg);
-  background: linear-gradient(120deg, #10283a, #0d1b2b);
+  background: linear-gradient(120deg, #30302e, #242423);
 }
 .faceBody {
   text-align: center;
@@ -237,12 +237,12 @@
   text-align: left;
 }
 .reverse .faceBody small {
-  color: #7fe0d5;
+  color: #eef0ad;
   font-weight: 800;
   margin-bottom: 3px;
 }
 .flipHint {
-  color: #cadce5;
+  color: #d3d2cb;
   font-size: 14px;
   padding: 6px;
 }
@@ -341,14 +341,14 @@ body:has(.fly) {
   overflow: hidden;
   height: 155px;
   border-radius: 17px;
-  background: #071422;
+  background: #151514;
 }
 .demo div {
   display: grid;
   place-items: center;
   width: 108px;
   height: 112px;
-  background: linear-gradient(120deg, #103c43, #122533);
+  background: linear-gradient(120deg, #30302e, #242423);
   color: var(--tone);
   border: 2px solid;
   border-radius: 15px;
