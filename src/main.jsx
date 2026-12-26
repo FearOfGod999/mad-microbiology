@@ -34,6 +34,7 @@ import "@fontsource-variable/manrope";
 import portrait from "./media/welcome.png";
 import bank from "./bank.json";
 import "./style.css";
+import Deck, { DeckOptions, subset } from "./Deck.jsx";
 import Figure from "./Figure.jsx";
 
 const files = import.meta.glob("./photos/*", {
@@ -90,6 +91,7 @@ const modes = [
 const key = "madMicro.1";
 function empty() {
   return {
+    memory: {},
     shuffle: true,
     large: false,
     runs: {},
@@ -100,11 +102,19 @@ function empty() {
 }
 function read() {
   try {
-    const x = { ...empty(), ...JSON.parse(localStorage.getItem(key)) };
+    const stored = JSON.parse(localStorage.getItem(key));
+    const x = { ...empty(), ...stored, seen: stored?.seen ?? Boolean(stored) };
     for (const [k, r] of Object.entries(x.runs)) {
       if (!r.ids.every((id) => byId[id])) {
         delete x.runs[k];
         continue;
+      }
+      if (r.flash && !k.startsWith("cards-")) {
+        for (const [id, p] of Object.entries(r.points))
+          x.memory[id] ??= p ? 3 : 2;
+        r.key = "cards-" + k;
+        x.runs[r.key] = r;
+        delete x.runs[k];
       }
       if (!r.edition) {
         r.earlier = r.ids.filter((id) => byId[id].rev && id in r.input);
@@ -243,7 +253,7 @@ function Line({ a, b }) {
     </div>
   );
 }
-function Modal({ children, close, wide = false }) {
+function Modal({ children, close, wide = false, locked = false }) {
   const ref = useRef();
   useEffect(() => {
     const el = ref.current;
@@ -256,16 +266,18 @@ function Modal({ children, close, wide = false }) {
       className={wide ? "wide" : ""}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        if (!locked) close();
       }}
       onClick={(e) => {
-        if (e.target === ref.current) close();
+        if (!locked && e.target === ref.current) close();
       }}
     >
       <div className="modal">
-        <div className="close">
-          <Icon label="Закрыть" icon={X} onClick={close} />
-        </div>
+        {!locked && (
+          <div className="close">
+            <Icon label="Закрыть" icon={X} onClick={close} />
+          </div>
+        )}
         {children}
       </div>
     </dialog>
@@ -317,7 +329,21 @@ function Method() {
     </div>
   );
 }
-function Photo({ q, zoom }) {
+function Photo({ q, zoom, deck = false }) {
+  if (deck)
+    return (
+      <div className="deckPic">
+        <img
+          draggable={false}
+          src={photos[q.img]}
+          className={q.img === 14 ? "turn" : ""}
+          alt="Упаковка препарата"
+        />
+        <button aria-label="Увеличить фото" onClick={() => zoom(q.img)}>
+          <Maximize2 size={20} />
+        </button>
+      </div>
+    );
   return q.img ? (
     <button
       className="photo"
@@ -372,12 +398,14 @@ function Key({ q, ans, review = false }) {
     </div>
   );
 }
-function Series({ title, mode, pool, onStart, children }) {
+function Series({ title, mode, pool: all, onStart, children, db }) {
   const [flash, setFlash] = useState(false),
     [amount, setAmount] = useState("all"),
     [custom, setCustom] = useState(""),
     [random, setRandom] = useState(false),
     [start, setStart] = useState(1);
+  const [pick, setPick] = useState("all");
+  const pool = flash ? subset(all, pick, db) : all;
   const max = pool.length,
     count =
       amount === "all" ? max : amount === "custom" ? Number(custom) : amount;
@@ -393,7 +421,7 @@ function Series({ title, mode, pool, onStart, children }) {
   function begin() {
     if (!valid) return;
     const list = random ? mix(pool) : pool.slice(start - 1);
-    onStart(list.slice(0, count), flash);
+    onStart(list.slice(0, count), flash, flash && pick === "hard");
   }
   return (
     <div className="stack series">
@@ -410,86 +438,117 @@ function Series({ title, mode, pool, onStart, children }) {
             <button
               className={!flash ? "selected" : ""}
               aria-pressed={!flash}
-              onClick={() => setFlash(false)}
+              onClick={() => {
+                setFlash(false);
+                setStart(1);
+                setAmount("all");
+              }}
             >
               <PenLine size={17} /> Решать
             </button>
             <button
               className={flash ? "selected" : ""}
               aria-pressed={flash}
-              onClick={() => setFlash(true)}
+              onClick={() => {
+                setFlash(true);
+                setStart(1);
+                setAmount("all");
+              }}
             >
               <Layers size={17} /> Карточки
             </button>
           </div>
         </>
       )}
-      <div>
-        <small>Количество заданий</small>
-        <div className="chips quantity">
-          {["all", 5, 10, 15, "custom"].map((v) => (
-            <button
-              key={v}
-              disabled={v > max}
-              aria-pressed={v === amount}
-              className={v === amount ? "selected" : ""}
-              onClick={() => {
-                setAmount(v);
-                setStart(1);
-              }}
-            >
-              {v === "all" ? "Все · " + max : v === "custom" ? "Своё" : v}
-            </button>
-          ))}
-        </div>
-      </div>
-      {amount === "custom" && (
-        <label className="field">
-          От 1 до {max}
-          <input
-            autoFocus
-            type="number"
-            min="1"
-            max={max}
-            value={custom}
-            placeholder="Количество заданий"
-            onChange={(e) => {
-              setCustom(e.target.value);
-              setStart(1);
-            }}
-          />
-        </label>
+      {flash && (
+        <DeckOptions
+          pool={all}
+          db={db}
+          value={pick}
+          change={(v) => {
+            setPick(v);
+            setStart(1);
+            setAmount("all");
+          }}
+        />
       )}
-      <button
-        className={"row rule order " + (random ? "yes" : "")}
-        aria-pressed={random}
-        onClick={() => setRandom(!random)}
-      >
-        <Shuffle size={18} /> Перемешать <span>{random ? "Вкл" : "Выкл"}</span>
-      </button>
-      {valid && !random && count < max && (
-        <label className="field">
-          Начать с задания
-          <select value={start} onChange={(e) => setStart(+e.target.value)}>
-            {pool.slice(0, max - count + 1).map((q, i) => (
-              <option key={q.id} value={i + 1}>
-                № {i + 1} · {q.id}
-              </option>
-            ))}
-          </select>
-        </label>
+      {!max ? (
+        <p role="status">В этой подборке пока нет карточек. Выберите другую.</p>
+      ) : (
+        <>
+          <div>
+            <small>Количество заданий</small>
+            <div className="chips quantity">
+              {["all", 5, 10, 15, "custom"].map((v) => (
+                <button
+                  key={v}
+                  disabled={v > max}
+                  aria-pressed={v === amount}
+                  className={v === amount ? "selected" : ""}
+                  onClick={() => {
+                    setAmount(v);
+                    setStart(1);
+                  }}
+                >
+                  {v === "all" ? "Все · " + max : v === "custom" ? "Своё" : v}
+                </button>
+              ))}
+            </div>
+          </div>
+          {amount === "custom" && (
+            <label className="field">
+              От 1 до {max}
+              <input
+                autoFocus
+                type="number"
+                min="1"
+                max={max}
+                value={custom}
+                placeholder="Количество заданий"
+                onChange={(e) => {
+                  setCustom(e.target.value);
+                  setStart(1);
+                }}
+              />
+            </label>
+          )}
+          <button
+            className={"row rule order " + (random ? "yes" : "")}
+            aria-pressed={random}
+            onClick={() => setRandom(!random)}
+          >
+            <Shuffle size={18} /> Перемешать{" "}
+            <span>{random ? "Вкл" : "Выкл"}</span>
+          </button>
+          {valid && !random && count < max && (
+            <label className="field">
+              Начать с задания
+              <select value={start} onChange={(e) => setStart(+e.target.value)}>
+                {pool.slice(0, max - count + 1).map((q, i) => (
+                  <option key={q.id} value={i + 1}>
+                    № {i + 1} · {q.id}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button className="primary" disabled={!valid} onClick={begin}>
+            {flash
+              ? "Открыть карточки"
+              : count === max
+                ? "Решить все"
+                : "Начать"}
+            {valid ? " · " + count : ""} <ArrowRight size={18} />
+          </button>
+        </>
       )}
-      <button className="primary" disabled={!valid} onClick={begin}>
-        {flash ? "Открыть карточки" : count === max ? "Решить все" : "Начать"}
-        {valid ? " · " + count : ""} <ArrowRight size={18} />
-      </button>
     </div>
   );
 }
 function App() {
   const [db, set] = useState(read),
     [page, setPage] = useState("home"),
-    [modal, show] = useState("splash"),
+    [modal, show] = useState(db.seen ? "splash" : "first"),
     [failed, fail] = useState(false);
   const [filter, filterBy] = useState(""),
     [topic, choose] = useState(null),
@@ -567,11 +626,18 @@ function App() {
     tick(Date.now());
     go(k === "exam" ? "exam" : target(k));
   }
-  function launch(k, arr, label = names[k], force = false, flash = false) {
+  function launch(
+    k,
+    arr,
+    label = names[k],
+    force = false,
+    flash = false,
+    drill = false,
+  ) {
     if (!arr.length) return;
     const old = db.runs[k];
-    if (old && !old.done && !force) {
-      plan({ k, arr, label, flash });
+    if (old && !old.done && !old.complete && !force) {
+      plan({ k, arr, label, flash, drill });
       show("replace");
       return;
     }
@@ -584,7 +650,8 @@ function App() {
         orders[q.id] = db.shuffle ? mix(order) : order;
       }
     const run = {
-      edition: 3,
+      edition: 4,
+      drill,
       flash,
       key: k,
       label,
@@ -660,7 +727,7 @@ function App() {
     const r = db.runs[k];
     return r && !r.done ? (
       <button className="row card resume" onClick={() => resume(k)}>
-        <Play size={18} /> Продолжить · {r.label}{" "}
+        <Play size={18} /> {r.complete ? "Итоги" : "Продолжить"} · {r.label}{" "}
         <span>
           {r.index + 1} / {r.ids.length}
         </span>
@@ -714,7 +781,7 @@ function App() {
         <h2 className="modeTitle">Режимы подготовки</h2>
         <div className="grid">
           {modes.map(([k, I, desc, color]) => {
-            const r = db.runs[k];
+            const r = db.runs[k] || db.runs["cards-" + k];
             return (
               <button
                 key={k}
@@ -728,7 +795,7 @@ function App() {
                 <span className="caption">
                   <b>{names[k]}</b>
                   <span>
-                    {r && !r.done
+                    {r && !r.done && !r.complete
                       ? "Продолжить · " + (r.index + 1) + " из " + r.ids.length
                       : k === "errors" && errors.length
                         ? "К повторению · " + errors.length
@@ -1089,32 +1156,31 @@ function App() {
               {!visual && q.name && !openCard && (
                 <p>Вспомните состав и применение препарата.</p>
               )}
-              {!r.flash &&
-                (q.name ? fields : ["Ваш ответ"]).map((v, j) =>
-                  !visual && q.name && !j ? null : (
-                    <label className="field" key={j}>
-                      {v}
-                      <textarea
-                        rows={q.name ? 2 : 6}
-                        placeholder={
-                          isExam
-                            ? "Введите ответ…"
-                            : "Можно ответить устно или записать здесь…"
-                        }
-                        readOnly={openCard}
-                        value={ans[j] || ""}
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          edit((t) => {
-                            const a = t.input[id] || [];
-                            a[j] = value;
-                            t.input[id] = a;
-                          });
-                        }}
-                      />
-                    </label>
-                  ),
-                )}
+              {(q.name ? fields : ["Ваш ответ"]).map((v, j) =>
+                !visual && q.name && !j ? null : (
+                  <label className="field" key={j}>
+                    {v}
+                    <textarea
+                      rows={q.name ? 2 : 6}
+                      placeholder={
+                        isExam
+                          ? "Введите ответ…"
+                          : "Можно ответить устно или записать здесь…"
+                      }
+                      readOnly={openCard}
+                      value={ans[j] || ""}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        edit((t) => {
+                          const a = t.input[id] || [];
+                          a[j] = value;
+                          t.input[id] = a;
+                        });
+                      }}
+                    />
+                  </label>
+                ),
+              )}
             </>
           )}
           {checked && (
@@ -1132,19 +1198,7 @@ function App() {
                   : "Добавлено в повторение"}
             </b>
           )}
-          {openCard && (
-            <div className={r.flash ? "flipped" : ""}>
-              <Key q={q} />
-            </div>
-          )}
-          {r.flash && openCard && !checked && (
-            <button
-              className="text"
-              onClick={() => edit((t) => (t.reveal = null))}
-            >
-              Скрыть ответ
-            </button>
-          )}
+          {openCard && <Key q={q} />}
           {!q.o && openCard && !checked && (
             <div className="actions">
               <button className="secondary" onClick={() => grade(false)}>
@@ -1193,7 +1247,7 @@ function App() {
               className="primary"
               onClick={() => edit((t) => (t.reveal = id))}
             >
-              {r.flash ? "Перевернуть карточку" : "Показать ответ"}
+              Показать ответ
             </button>
           ) : null}
         </div>
@@ -1366,7 +1420,7 @@ function App() {
     );
   }
   function popup() {
-    if (modal === "welcome" || modal === "splash")
+    if (["welcome", "first", "splash"].includes(modal))
       return (
         <div className="welcome">
           <div className="portrait">
@@ -1386,6 +1440,17 @@ function App() {
               напишите мне в телеграме
             </p>
             <TG />
+            {modal === "first" && (
+              <button
+                className="primary"
+                onClick={() => {
+                  mutate((d) => (d.seen = true));
+                  close();
+                }}
+              >
+                Начать подготовку <ArrowRight size={18} />
+              </button>
+            )}
             {modal === "splash" && <div className="loading" />}
           </div>
         </div>
@@ -1439,7 +1504,7 @@ function App() {
             <button
               className="primary"
               onClick={() => {
-                set(empty());
+                set({ ...empty(), seen: true, taught: db.taught });
                 go("home");
               }}
             >
@@ -1483,6 +1548,7 @@ function App() {
                   pending.label,
                   true,
                   pending.flash,
+                  pending.drill,
                 )
               }
             >
@@ -1567,13 +1633,22 @@ function App() {
     return (
       <Series
         mode={modal}
+        db={db}
         title={title}
         pool={pool}
-        onStart={(arr, flash) =>
-          launch(modal, arr, title + (flash ? " · Карточки" : ""), false, flash)
+        onStart={(arr, flash, drill) =>
+          launch(
+            flash ? "cards-" + modal : modal,
+            arr,
+            title + (flash ? " · Карточки" : ""),
+            false,
+            flash,
+            drill,
+          )
         }
       >
         {continuation(modal)}
+        {continuation("cards-" + modal)}
       </Series>
     );
   }
@@ -1625,17 +1700,39 @@ function App() {
         </button>
       )}
       <main>
-        {active
-          ? active.done
-            ? results(active)
-            : runner(active)
-          : page === "topics"
-            ? topicPage()
-            : page === "progress"
-              ? progress()
-              : counts[page]
-                ? collection(page)
-                : home()}
+        {active ? (
+          active.flash && !active.done ? (
+            <Deck
+              key={active.date}
+              {...{
+                db,
+                edit,
+                byId,
+                markButton,
+                logScore,
+                mix,
+                Photo,
+                zoom,
+                Modal,
+              }}
+              blocked={!!modal || !!zoomId}
+              r={active}
+              home={() => go("home")}
+            />
+          ) : active.done ? (
+            results(active)
+          ) : (
+            runner(active)
+          )
+        ) : page === "topics" ? (
+          topicPage()
+        ) : page === "progress" ? (
+          progress()
+        ) : counts[page] ? (
+          collection(page)
+        ) : (
+          home()
+        )}
       </main>
       <footer>
         <span>Новые задания или вопросы?</span>
@@ -1645,7 +1742,8 @@ function App() {
         <Modal
           key={modal}
           close={close}
-          wide={modal === "welcome" || modal === "splash"}
+          locked={modal === "first"}
+          wide={["welcome", "first", "splash"].includes(modal)}
         >
           {popup()}
         </Modal>

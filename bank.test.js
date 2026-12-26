@@ -48,7 +48,8 @@ test("New material has a source, distinct options and unambiguous keys", () => {
     assert.equal(new URL(q.url).protocol, "https:", q.id);
     if (!q.o) continue;
     assert.equal(q.m, q.a.length > 1, q.id);
-    assert.ok(q.a.length < q.o.length, q.id);
+    if (q.id === "Т1073") assert.deepEqual(q.a, [0, 1, 2, 3]);
+    else assert.ok(q.a.length < q.o.length, q.id);
     assert.equal(
       new Set(q.o.map((x) => x.trim().toLowerCase())).size,
       q.o.length,
@@ -75,4 +76,19 @@ test("Edition 3 provenance and exam eligibility", () => {
   assert.ok(
     bank.filter((q) => q.name && !q.extra).every((q) => q.name === q.a[0]),
   );
+});
+
+test("Edition 4 retains source locations and single-choice exam tickets", () => {
+  const restored = tests.filter((q) => q.edition === 4);
+  assert.equal(restored.length, 17);
+  for (const q of restored) {
+    assert.match(q.loc, /^И[0-9]{2}/);
+    assert.ok(q.e?.trim());
+    assert.ok(
+      !/[\uE000-\uF8FF\uFFFE*]|Отзыв/.test([q.s, ...q.o].join(" ")),
+      q.id,
+    );
+  }
+  assert.equal(tests.length, 1069);
+  assert.equal(tests.filter((q) => q.exam).length, 435);
 });

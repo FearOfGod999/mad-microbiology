@@ -1,0 +1,498 @@
+.deck {
+  padding: 10px 0 24px;
+  --height: clamp(374px, 51dvh, 560px);
+}
+.wrap:has(.zen) header,
+.wrap:has(.zen) footer,
+.zen aside {
+  display: none;
+}
+.zen {
+  max-width: 950px;
+  margin: auto;
+  padding-top: 4vh;
+  --height: clamp(380px, 61dvh, 800px);
+}
+.deckTools {
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.deckTools b {
+  font-size: clamp(22px, 3vw, 34px);
+  line-height: 1.16;
+  letter-spacing: -0.04em;
+  margin-right: auto;
+}
+.deckIcon,
+.deckPic button {
+  border: 1px solid var(--border);
+  background: #102030;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  flex: none;
+}
+.deckIcon:hover {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.deckLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 28%);
+  gap: 24px;
+}
+.zen .deckLayout {
+  display: block;
+}
+.study {
+  min-width: 0;
+  gap: 14px;
+}
+.deckLine {
+  background: #1d3040;
+  height: 6px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.deckLine i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.32s ease;
+}
+.counts {
+  display: flex;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.g1 {
+  --tone: #ff879b;
+  --tx: -115vw;
+  --ty: 12vh;
+  --spin: -24deg;
+}
+.g2 {
+  --tone: #ffcd64;
+  --tx: 2vw;
+  --ty: 110vh;
+  --spin: 7deg;
+}
+.g3 {
+  --tone: #65edb0;
+  --tx: 115vw;
+  --ty: 12vh;
+  --spin: 24deg;
+}
+.g0 {
+  --tone: #adbed1;
+}
+.counts span,
+.face small {
+  color: var(--tone);
+}
+.counts span:before,
+.face .row small:before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 6px;
+  vertical-align: 2px;
+}
+.deckLayout aside {
+  padding: 22px;
+  align-self: start;
+}
+.deckPanel select {
+  width: 100%;
+  min-height: 44px;
+  background: #102131;
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  border-radius: 11px;
+}
+.deckGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  padding: 4px;
+  overflow: auto;
+  max-height: min(56dvh, 560px);
+  scrollbar-width: thin;
+}
+.deckGrid button,
+.ratings button {
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--tone) 21%, #081624),
+    color-mix(in srgb, var(--tone) 7%, #081624)
+  );
+  color: var(--tone);
+  border: 1px solid color-mix(in srgb, var(--tone) 56%, transparent);
+  border-radius: 11px;
+  height: 42px;
+}
+.deckGrid .g0 {
+  border-color: var(--border);
+  background: #112132;
+}
+.deckGrid [aria-current="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  color: var(--accent);
+}
+.deckGrid:empty:after {
+  content: "Нет карточек";
+  grid-column: 1/-1;
+  color: var(--muted);
+}
+.stage {
+  position: relative;
+  perspective: 1350px;
+  animation: draw 0.36s ease-out;
+  height: var(--height);
+  margin: 4px 0 9px;
+}
+.stage:before {
+  content: "";
+  position: absolute;
+  inset: 10% 3% -7px;
+  background: #10313c;
+  border: 1px solid #27505a;
+  border-radius: 24px;
+}
+.sheet,
+.turner,
+.face {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.sheet {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  transform: translate(var(--dx), var(--dy)) rotate(var(--rot));
+}
+.sheet:active {
+  cursor: grabbing;
+}
+.sheet.g0 {
+  transition: transform 0.23s ease;
+}
+.turner {
+  transition: transform 0.5s cubic-bezier(0.22, 0.71, 0.22, 1);
+}
+.showBack {
+  transform: rotateY(180deg);
+}
+.face {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: 13px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  padding: 22px 30px;
+  border: 1px solid #267480;
+  border-radius: 24px;
+  background: linear-gradient(130deg, #103944, #041824);
+  box-shadow: inset 0 0 42px #34ddc50b;
+}
+.front {
+  background:
+    linear-gradient(20deg, #061823 5%, #072634e8 50%, #05242c55),
+    #061a24 url(./media/hero.png) right top/auto 87% no-repeat;
+}
+.reverse {
+  transform: rotateY(180deg);
+  background: linear-gradient(120deg, #10283a, #0d1b2b);
+}
+.faceBody {
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.faceBody h2 {
+  font-size: clamp(28px, 3.8vw, 52px);
+  padding: 6px;
+}
+.faceBody p {
+  font-size: clamp(17px, 1.55vw, 22px);
+  color: white;
+  line-height: 1.45;
+  text-align: left;
+}
+.reverse .faceBody {
+  text-align: left;
+}
+.reverse .faceBody small {
+  color: #7fe0d5;
+  font-weight: 800;
+  margin-bottom: 3px;
+}
+.flipHint {
+  color: #cadce5;
+  font-size: 14px;
+  padding: 6px;
+}
+.deckPic {
+  display: grid;
+  place-items: center;
+  position: relative;
+  min-height: 0;
+  height: 100%;
+}
+.deckPic img {
+  max-height: calc(var(--height) - 155px);
+  max-width: 95%;
+  border-radius: 12px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.deckPic button {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+}
+.stamp {
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 17%, transparent);
+  border-radius: 24px;
+  color: var(--tone);
+  display: grid;
+  place-items: center;
+  font-size: 30px;
+  text-shadow: 0 1px 14px black;
+  transform: translateZ(2px);
+  pointer-events: none;
+}
+.fly {
+  animation: swiped 0.31s cubic-bezier(0.4, 0.1, 0.76, 0.58) forwards;
+}
+body:has(.deck) {
+  overflow-x: clip;
+}
+body:has(.fly) {
+  overflow: hidden;
+}
+.ratings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.ratings button {
+  height: 60px;
+  font-size: 19px;
+  border-radius: 16px;
+}
+.ratings button:hover {
+  border-color: var(--tone);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--tone) 16%, transparent);
+}
+.deckNav {
+  justify-content: center;
+  gap: 25px;
+}
+.deckEnd {
+  padding: 40px 18px;
+  align-items: center;
+  text-align: center;
+}
+.deckEnd > button {
+  align-self: center !important;
+}
+.deckEnd > svg {
+  color: var(--accent);
+}
+.deckMobile {
+  display: none;
+}
+.zen .deckMobile {
+  display: flex;
+}
+.guide {
+  text-align: center;
+}
+.guide p {
+  min-height: 75px;
+}
+.guide > .row:first-of-type {
+  justify-content: center;
+}
+.guide > .row button:not(.primary) {
+  padding: 6px 10px;
+}
+.demo {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  height: 155px;
+  border-radius: 17px;
+  background: #071422;
+}
+.demo div {
+  display: grid;
+  place-items: center;
+  width: 108px;
+  height: 112px;
+  background: linear-gradient(120deg, #103c43, #122533);
+  color: var(--tone);
+  border: 2px solid;
+  border-radius: 15px;
+  animation: gesture 2.2s ease infinite;
+}
+.demo.g0 div {
+  animation: showFlip 2.2s ease infinite;
+}
+@keyframes draw {
+  from {
+    transform: translateY(12px) scale(0.96);
+    opacity: 0.2;
+  }
+}
+@keyframes swiped {
+  to {
+    transform: translate(var(--tx), var(--ty)) rotate(var(--spin));
+    opacity: 0;
+  }
+}
+@keyframes gesture {
+  30% {
+    transform: none;
+  }
+  85%,
+  100% {
+    transform: translate(calc(var(--tx) * 0.16), calc(var(--ty) * 0.17))
+      rotate(var(--spin));
+    opacity: 0;
+  }
+}
+@keyframes showFlip {
+  35% {
+    transform: none;
+  }
+  75%,
+  100% {
+    transform: perspective(450px) rotateY(180deg);
+    color: var(--accent);
+  }
+}
+@media (max-width: 850px) {
+  .deckLayout {
+    display: block;
+  }
+  .deckLayout aside {
+    display: none;
+  }
+  .deckMobile {
+    display: flex;
+  }
+  .deck {
+    --height: clamp(370px, 52dvh, 560px);
+    padding-top: 0;
+  }
+  .deckTools {
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .deckIcon {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+  }
+  .deckTools b {
+    order: -1;
+    width: 100%;
+    font-size: 23px;
+    margin-bottom: 4px;
+  }
+  .deckTools > button:first-child {
+    margin-right: auto;
+  }
+  .study {
+    gap: 10px;
+  }
+  .counts {
+    gap: 8px;
+  }
+  .ratings {
+    gap: 7px;
+  }
+  .ratings button {
+    font-size: 14px;
+    height: 61px;
+    gap: 2px;
+    flex-direction: column;
+    border-radius: 13px;
+  }
+  .face {
+    padding: 14px 16px;
+    gap: 8px;
+    border-radius: 19px;
+  }
+  .faceBody p {
+    font-size: 16px;
+  }
+  .face small,
+  .flipHint,
+  .study small {
+    font-size: 13px;
+  }
+  .deckPic img {
+    max-height: calc(var(--height) - 130px);
+  }
+  .deckNav {
+    gap: 18px;
+  }
+  .zen {
+    padding-top: 10px;
+  }
+  .front {
+    background-size:
+      cover,
+      auto 65%;
+  }
+}
+@media (max-width: 850px) and (max-height: 730px) {
+  .deck {
+    --height: 354px;
+  }
+  .faceBody p {
+    font-size: 15px;
+  }
+  .deckTools b {
+    font-size: 19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo div,
+  .demo.g0 div,
+  .stage,
+  .fly {
+    animation: none;
+  }
+  .turner,
+  .sheet.g0 {
+    transition: none;
+  }
+}
+.sheet * {
+  touch-action: none;
+}
+.sheet .faceBody {
+  overflow: clip;
+}
