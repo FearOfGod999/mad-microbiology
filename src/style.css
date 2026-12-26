@@ -531,6 +531,10 @@ footer {
   padding: clamp(20px, 3vw, 34px);
   gap: 17px;
 }
+.row > .eyebrow {
+  flex-shrink: 1;
+  overflow-wrap: anywhere;
+}
 .eyebrow {
   font-size: 13px;
   color: var(--accent);

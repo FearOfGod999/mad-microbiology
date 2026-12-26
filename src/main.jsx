@@ -72,7 +72,7 @@ const names = {
   all: "Все задания",
 };
 const byId = Object.fromEntries(bank.map((x) => [x.id, x])),
-  tests = bank.filter((x) => x.o),
+  tests = bank.filter((x) => x.o || x.recall),
   cases = bank.filter((x) => x.id.startsWith("З")),
   drugs = bank.filter((x) => x.name),
   photoDrugs = drugs
@@ -127,6 +127,7 @@ function read() {
         const existing = new Set(r.ids);
         for (const q of mix(tests.filter((q) => !existing.has(q.id)))) {
           r.ids.push(q.id);
+          if (!q.o) continue;
           const order = q.o.map((_, i) => i);
           r.orders[q.id] = x.shuffle ? mix(order) : order;
         }
@@ -146,7 +147,7 @@ const mix = (arr) => {
   return a;
 };
 const book = (id) =>
-  byId[id].o
+  byId[id].o || byId[id].recall
     ? topics[byId[id].t]
     : byId[id].visual
       ? "Препарат по фото"
@@ -155,7 +156,8 @@ const book = (id) =>
         : "Задача";
 const letters = "АБВГДЕЖЗ";
 const fields = ["Название", "Состав", "Применение"];
-const weight = (id) => (byId[id].o ? 1 : byId[id].name ? 20 : 50);
+const weight = (id) =>
+  byId[id].o || byId[id].recall ? 1 : byId[id].name ? 20 : 50;
 const answered = (r, id) =>
   !!r.input[id]?.some((v) => typeof v === "number" || v?.trim());
 const correct = (q, a = []) =>
@@ -362,7 +364,21 @@ function Photo({ q, zoom, deck = false }) {
 function Key({ q, ans, review = false }) {
   return (
     <div className="stack solution">
-      {q.o ? (
+      {q.recall ? (
+        <>
+          {review && (
+            <div>
+              <small>Ваш ответ</small>
+              <p>{ans?.[0]?.trim() || "Самопроверка без записи"}</p>
+            </div>
+          )}
+          <div>
+            <small>Ответ из сборника</small>
+            <b>{q.a[0]}</b>
+          </div>
+          <p>{q.e}</p>
+        </>
+      ) : q.o ? (
         <>
           {review && (
             <div>
@@ -650,7 +666,7 @@ function App() {
         orders[q.id] = db.shuffle ? mix(order) : order;
       }
     const run = {
-      edition: 4,
+      edition: 5,
       drill,
       flash,
       key: k,
@@ -800,7 +816,7 @@ function App() {
                       : k === "errors" && errors.length
                         ? "К повторению · " + errors.length
                         : k === "marathon"
-                          ? "Все " + tests.length + " тестов с сохранением"
+                          ? "Все " + tests.length + " заданий с сохранением"
                           : desc}
                   </span>
                 </span>
@@ -1152,6 +1168,12 @@ function App() {
             </>
           ) : (
             <>
+              {q.recall && (
+                <small>
+                  Самопроверка · В сборнике нет вариантов на выбор. Вспомните
+                  ответ и сверьтесь с ключом.
+                </small>
+              )}
               {q.visual && <Photo q={q} zoom={zoom} />}
               {!visual && q.name && !openCard && (
                 <p>Вспомните состав и применение препарата.</p>
@@ -1161,7 +1183,7 @@ function App() {
                   <label className="field" key={j}>
                     {v}
                     <textarea
-                      rows={q.name ? 2 : 6}
+                      rows={q.name || q.recall ? 2 : 6}
                       placeholder={
                         isExam
                           ? "Введите ответ…"
@@ -1480,10 +1502,11 @@ function App() {
             Методика экзамена
           </button>
           <small>
-            {tests.length} тестов, {cases.length} задач, {drugs.length}{" "}
-            препаратов. Ключи из учебных материалов и Quizlet. Ссылки приведены
-            у разобранных вопросов. Материал для учёбы, не руководство по
-            лечению.
+            {tests.filter((q) => q.o).length} тестов с вариантами,{" "}
+            {tests.filter((q) => q.recall).length} задания для самопроверки,{" "}
+            {cases.length} задач, {drugs.length} препаратов. Ключи из учебных
+            материалов и Quizlet. Ссылки приведены у разобранных вопросов.
+            Материал для учёбы, не руководство по лечению.
           </small>
           <button className="text no" onClick={() => show("reset")}>
             Сбросить прогресс
