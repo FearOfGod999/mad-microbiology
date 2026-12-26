@@ -13,7 +13,7 @@ test("ID, answers, topics and exam pool", () => {
     new Set(tests.map((q) => q.s.toLowerCase().trim())).size,
     tests.length,
   );
-  assert.equal(new Set(tests.map((q) => q.t)).size, 9);
+  assert.equal(new Set(tests.map((q) => q.t)).size, 10);
   assert.ok(tests.filter((x) => x.exam).length >= 30);
   for (const q of tests) {
     assert.ok(q.s.trim() && q.o.length >= 3 && q.a.length > 0, q.id);
@@ -42,7 +42,7 @@ test("Every case has an answer and every photo has a card", () => {
   assert.equal(photos.length, bank.filter((q) => q.img).length);
 });
 test("New material has a source, distinct options and unambiguous keys", () => {
-  const update = bank.filter((x) => x.edition === 2);
+  const update = bank.filter((x) => x.edition >= 2);
   assert.ok(update.length > 0);
   for (const q of update) {
     assert.equal(new URL(q.url).protocol, "https:", q.id);
@@ -54,9 +54,25 @@ test("New material has a source, distinct options and unambiguous keys", () => {
       q.o.length,
       q.id,
     );
-    assert.ok(q.t >= 0 && q.t < 9);
+    assert.ok(q.t >= 0 && q.t < 10);
     if (q.fig) assert.equal(q.fig.length, q.o.length);
   }
   assert.equal(update.filter((q) => q.fig).length, 4);
   assert.ok(bank.filter((q) => q.img && !q.extra).length >= 17);
+});
+
+test("Edition 3 provenance and exam eligibility", () => {
+  const restored = tests.filter((q) => q.edition === 3);
+  assert.equal(restored.length, 84);
+  assert.equal(restored.filter((q) => q.t === 9).length, 45);
+  for (const q of restored) {
+    assert.match(q.loc, /^И[0-9]{2}/);
+    assert.ok(
+      !/[\uE000-\uF8FF\uFFFE*]|Отзыв/.test([q.s, ...q.o].join(" ")),
+      q.id,
+    );
+  }
+  assert.ok(
+    bank.filter((q) => q.name && !q.extra).every((q) => q.name === q.a[0]),
+  );
 });

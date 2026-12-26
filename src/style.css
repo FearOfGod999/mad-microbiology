@@ -1262,3 +1262,68 @@ svg.specimen,
 .figures .option.wrong .specimen {
   color: inherit;
 }
+.series .primary {
+  align-self: stretch;
+}
+.series .format button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.quantity {
+  margin-top: 9px;
+}
+.quantity button {
+  flex: auto;
+}
+.series input {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #071521;
+  color: white;
+  font: inherit;
+  width: 100%;
+}
+.order {
+  gap: 10px;
+  color: inherit;
+}
+.order[aria-pressed="true"] span {
+  color: var(--accent);
+}
+.order span {
+  margin-left: auto;
+}
+.flipped {
+  animation: turnCard 0.3s ease-out;
+}
+@keyframes turnCard {
+  from {
+    transform: perspective(900px) rotateX(-35deg);
+    opacity: 0;
+  }
+}
+.modal:has(.loading) .close {
+  display: none;
+}
+.loading {
+  height: 3px;
+  background: var(--accent);
+  width: 100%;
+  transform-origin: left;
+  animation: loading 2.1s linear;
+}
+@keyframes loading {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loading,
+  .flipped {
+    animation: none;
+  }
+}

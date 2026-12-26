@@ -6,7 +6,10 @@ import {
   ArrowUpRight,
   Clock3,
   Info,
-  ChartNoAxesColumnIncreasing,
+  Images,
+  Shuffle,
+  Layers,
+  PenLine,
   ListChecks,
   Zap,
   Stethoscope,
@@ -51,10 +54,11 @@ const topics = [
   "Частная бактериология",
   "Инфекция и эпидемиология",
   "Общая микробиология",
+  "Методы диагностики и лабораторная микробиология",
 ];
 const names = {
   exam: "Пробный экзамен",
-  train: "Тренировка",
+  photo: "Препараты по фото",
   topics: "Тесты по темам",
   marathon: "Марафон",
   case: "Ситуационные задачи",
@@ -70,24 +74,22 @@ const byId = Object.fromEntries(bank.map((x) => [x.id, x])),
   tests = bank.filter((x) => x.o),
   cases = bank.filter((x) => x.id.startsWith("З")),
   drugs = bank.filter((x) => x.name),
-  examDrugs = drugs.filter((x) => x.img && !x.extra);
+  photoDrugs = drugs
+    .filter((x) => x.img)
+    .map((q) => ({ ...q, id: "Ф" + q.id.slice(1), visual: true })),
+  examDrugs = drugs.filter((x) => !x.extra);
+for (const q of photoDrugs) byId[q.id] = q;
 const modes = [
-  [
-    "train",
-    ChartNoAxesColumnIncreasing,
-    "Случайные тесты из всех тем",
-    "#bafa4c",
-  ],
-  ["topics", ListChecks, "Короткие серии по разделам", "#72d8ff"],
+  ["topics", ListChecks, "Тема целиком или короткая серия", "#72d8ff"],
   ["marathon", Zap, "Все тесты с сохранением", "#ffda63"],
-  ["case", Stethoscope, "Письменный ответ и самопроверка", "#cd95ff"],
-  ["drug", Microscope, "Карточки с фото и описанием", "#55ebe0"],
+  ["case", Stethoscope, "Решение задач и карточки", "#cd95ff"],
+  ["drug", Microscope, "Состав и применение без фото", "#55ebe0"],
+  ["photo", Images, "Визуальная практика вне экзамена", "#bafa4c"],
   ["errors", Focus, "Повтор сложных заданий", "#ff8d97"],
 ];
 const key = "madMicro.1";
 function empty() {
   return {
-    seen: false,
     shuffle: true,
     large: false,
     runs: {},
@@ -108,6 +110,8 @@ function read() {
         r.earlier = r.ids.filter((id) => byId[id].rev && id in r.input);
         r.edition = 2;
       }
+      if (r.edition < 3 && r.ids.includes("Т0377") && r.input["Т0377"])
+        r.earlier = [...new Set([...(r.earlier || []), "Т0377"])];
       // Extend the current marathon without moving its cursor or changing old answers.
       if (k === "marathon" && !r.done) {
         const existing = new Set(r.ids);
@@ -132,12 +136,18 @@ const mix = (arr) => {
   return a;
 };
 const book = (id) =>
-  byId[id].o ? topics[byId[id].t] : byId[id].name ? "Макропрепарат" : "Задача";
+  byId[id].o
+    ? topics[byId[id].t]
+    : byId[id].visual
+      ? "Препарат по фото"
+      : byId[id].name
+        ? "Макропрепарат"
+        : "Задача";
 const letters = "АБВГДЕЖЗ";
 const fields = ["Название", "Состав", "Применение"];
 const weight = (id) => (byId[id].o ? 1 : byId[id].name ? 20 : 50);
 const answered = (r, id) =>
-  !!r.input[id]?.some((v) => typeof v === "number" || v.trim());
+  !!r.input[id]?.some((v) => typeof v === "number" || v?.trim());
 const correct = (q, a = []) =>
   q.a.length === a.length && q.a.every((v) => a.includes(v));
 const sum = (r) => Object.values(r.points).reduce((a, b) => a + b, 0);
@@ -167,7 +177,11 @@ function submit(d, r) {
   if (r.key === "exam") {
     for (let id of r.ids) {
       if (!byId[id].o) continue;
-      const ok = correct(byId[id], r.input[id]);
+      // Legacy tickets offered a single choice before the second valid option was identified.
+      const ok =
+        r.edition < 3 && id === "Т0377"
+          ? r.input[id]?.length === 1 && byId[id].a.includes(r.input[id][0])
+          : correct(byId[id], r.input[id]);
       r.points[id] = +ok;
       logScore(d, id, ok);
     }
@@ -278,7 +292,8 @@ function Method() {
       ))}
       <p>
         Каждый верный тест даёт 1 балл. В задаче ответьте на все вопросы. Для
-        препарата укажите название, состав и применение.
+        препарата дано название. Укажите состав и применение без подсказки по
+        фото.
       </p>
       <p>
         После сдачи или по истечении времени тесты проверяются автоматически.
@@ -357,17 +372,137 @@ function Key({ q, ans, review = false }) {
     </div>
   );
 }
+function Series({ title, mode, pool, onStart, children }) {
+  const [flash, setFlash] = useState(false),
+    [amount, setAmount] = useState("all"),
+    [custom, setCustom] = useState(""),
+    [random, setRandom] = useState(false),
+    [start, setStart] = useState(1);
+  const max = pool.length,
+    count =
+      amount === "all" ? max : amount === "custom" ? Number(custom) : amount;
+  const valid = Number.isInteger(count) && count >= 1 && count <= max;
+  const text =
+    mode === "case"
+      ? "Ответьте на вопросы задачи и сверьтесь с образцом."
+      : mode === "photo"
+        ? "Узнайте препарат по упаковке. Фото в экзамене не используются."
+        : mode === "drug"
+          ? "По названию вспомните состав и применение. Все задания без фото."
+          : "";
+  function begin() {
+    if (!valid) return;
+    const list = random ? mix(pool) : pool.slice(start - 1);
+    onStart(list.slice(0, count), flash);
+  }
+  return (
+    <div className="stack series">
+      <h2>{title}</h2>
+      {children}
+      {text && (
+        <>
+          <p>
+            {flash
+              ? "Вспомните ответ, переверните карточку и отметьте, что нужно повторить."
+              : text}
+          </p>
+          <div className="chips format">
+            <button
+              className={!flash ? "selected" : ""}
+              aria-pressed={!flash}
+              onClick={() => setFlash(false)}
+            >
+              <PenLine size={17} /> Решать
+            </button>
+            <button
+              className={flash ? "selected" : ""}
+              aria-pressed={flash}
+              onClick={() => setFlash(true)}
+            >
+              <Layers size={17} /> Карточки
+            </button>
+          </div>
+        </>
+      )}
+      <div>
+        <small>Количество заданий</small>
+        <div className="chips quantity">
+          {["all", 5, 10, 15, "custom"].map((v) => (
+            <button
+              key={v}
+              disabled={v > max}
+              aria-pressed={v === amount}
+              className={v === amount ? "selected" : ""}
+              onClick={() => {
+                setAmount(v);
+                setStart(1);
+              }}
+            >
+              {v === "all" ? "Все · " + max : v === "custom" ? "Своё" : v}
+            </button>
+          ))}
+        </div>
+      </div>
+      {amount === "custom" && (
+        <label className="field">
+          От 1 до {max}
+          <input
+            autoFocus
+            type="number"
+            min="1"
+            max={max}
+            value={custom}
+            placeholder="Количество заданий"
+            onChange={(e) => {
+              setCustom(e.target.value);
+              setStart(1);
+            }}
+          />
+        </label>
+      )}
+      <button
+        className={"row rule order " + (random ? "yes" : "")}
+        aria-pressed={random}
+        onClick={() => setRandom(!random)}
+      >
+        <Shuffle size={18} /> Перемешать <span>{random ? "Вкл" : "Выкл"}</span>
+      </button>
+      {valid && !random && count < max && (
+        <label className="field">
+          Начать с задания
+          <select value={start} onChange={(e) => setStart(+e.target.value)}>
+            {pool.slice(0, max - count + 1).map((q, i) => (
+              <option key={q.id} value={i + 1}>
+                № {i + 1} · {q.id}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button className="primary" disabled={!valid} onClick={begin}>
+        {flash ? "Открыть карточки" : count === max ? "Решить все" : "Начать"}
+        {valid ? " · " + count : ""} <ArrowRight size={18} />
+      </button>
+    </div>
+  );
+}
 function App() {
   const [db, set] = useState(read),
     [page, setPage] = useState("home"),
-    [modal, show] = useState(db.seen ? "" : "welcome"),
+    [modal, show] = useState("splash"),
     [failed, fail] = useState(false);
-  const [size, resize] = useState(10),
-    [filter, filterBy] = useState(""),
+  const [filter, filterBy] = useState(""),
     [topic, choose] = useState(null),
     [zoomId, zoom] = useState(null);
   const [now, tick] = useState(Date.now),
     [pending, plan] = useState(null);
+  useEffect(() => {
+    const timer = setTimeout(
+      () => show((v) => (v === "splash" ? "" : v)),
+      2100,
+    );
+    return () => clearTimeout(timer);
+  }, []);
   const exam = db.runs.exam;
   const stats = Object.values(db.stats),
     errors = Object.keys(db.stats).filter((id) => !db.stats[id].ok && byId[id]);
@@ -411,7 +546,6 @@ function App() {
     }
   }, [seconds, exam?.done]);
   function close() {
-    if (modal === "welcome") mutate((d) => (d.seen = true));
     show("");
   }
   function go(p) {
@@ -433,11 +567,11 @@ function App() {
     tick(Date.now());
     go(k === "exam" ? "exam" : target(k));
   }
-  function launch(k, arr, label = names[k], force = false) {
+  function launch(k, arr, label = names[k], force = false, flash = false) {
     if (!arr.length) return;
     const old = db.runs[k];
     if (old && !old.done && !force) {
-      plan({ k, arr, label });
+      plan({ k, arr, label, flash });
       show("replace");
       return;
     }
@@ -450,7 +584,8 @@ function App() {
         orders[q.id] = db.shuffle ? mix(order) : order;
       }
     const run = {
-      edition: 2,
+      edition: 3,
+      flash,
       key: k,
       label,
       date,
@@ -468,6 +603,10 @@ function App() {
   function open(k) {
     if (k === "topics" || k === "progress" || k === "saved" || k === "errors") {
       go(k);
+      return;
+    }
+    if (["case", "drug", "photo"].includes(k)) {
+      show(k);
       return;
     }
     if (db.runs[k] && !db.runs[k].done) {
@@ -540,21 +679,6 @@ function App() {
       </>
     );
   }
-  function sizes() {
-    return (
-      <div className="chips">
-        {[5, 10, 15].map((n) => (
-          <button
-            key={n}
-            className={size === n ? "selected" : ""}
-            onClick={() => resize(n)}
-          >
-            {n} заданий
-          </button>
-        ))}
-      </div>
-    );
-  }
   function home() {
     return (
       <>
@@ -622,82 +746,45 @@ function App() {
     );
   }
   function topicPage() {
-    const groups = topics.map((name, i) => tests.filter((q) => q.t === i));
-    const list = groups[topic];
     return (
       <section className="inner stack">
         {intro(
           "topics",
-          "Выберите тему и размер серии. Внутри каждой серии вопросы перемешиваются.",
+          "Выберите тему. По умолчанию откроются все её вопросы по порядку.",
         )}
         {continuation("topics")}
-        {sizes()}
-        {list ? (
-          <>
-            <button className="text" onClick={() => choose(null)}>
-              <ArrowLeft size={18} />
-              Все темы
-            </button>
-            <h2>{topics[topic]}</h2>
-            <div className="pairs">
-              {Array.from({ length: Math.ceil(list.length / size) }, (_, i) => {
-                const part = list.slice(i * size, (i + 1) * size),
-                  label =
-                    topics[topic] +
-                    " · " +
-                    (i * size + 1) +
-                    "–" +
-                    (i * size + part.length);
-                const n = part.filter((q) => db.stats[q.id]?.ok).length;
-                return (
-                  <button
-                    key={i}
-                    className="stack card listItem"
-                    onClick={() => launch("topics", mix(part), label)}
-                  >
-                    <div className="row">
-                      <b>Серия {i + 1}</b>
-                      <span>
-                        {n} / {part.length} верно
-                      </span>
-                      <ChevronRight />
-                    </div>
-                    <Line a={n} b={part.length} />
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        ) : (
-          <div className="pairs">
-            {groups.map((g, i) => (
+        <div className="pairs">
+          {topics.map((title, i) => {
+            const g = tests.filter((q) => q.t === i),
+              ok = g.filter((x) => db.stats[x.id]?.ok).length;
+            return (
               <button
                 key={i}
                 className="stack card listItem"
-                onClick={() => choose(i)}
+                onClick={() => {
+                  choose(i);
+                  show("topics");
+                }}
               >
                 <div className="row">
-                  <b>{topics[i]}</b>
+                  <b>{title}</b>
                   <ChevronRight />
                 </div>
                 <small>
-                  {g.length} тестов · серий {Math.ceil(g.length / size)}
+                  Решено верно · {ok} из {g.length}
                 </small>
-                <Line
-                  a={g.filter((x) => db.stats[x.id]?.ok).length}
-                  b={g.length}
-                />
+                <Line a={ok} b={g.length} />
               </button>
-            ))}
-          </div>
-        )}
+            );
+          })}
+        </div>
       </section>
     );
   }
   function collection(k) {
     const ids = counts[k],
       visible = ids.filter((id) =>
-        (byId[id].s + book(id) + id)
+        ((byId[id].name || byId[id].s) + book(id) + id)
           .toLowerCase()
           .includes(filter.toLowerCase()),
       );
@@ -756,8 +843,8 @@ function App() {
                 ? "Нажмите значок закладки рядом с вопросом, чтобы сохранить его здесь."
                 : "Здесь появятся тесты с ошибками и карточки, которые вы захотите повторить."}
             </p>
-            <button className="primary" onClick={() => open("train")}>
-              К тренировке
+            <button className="primary" onClick={() => open("topics")}>
+              К тестам по темам
             </button>
           </div>
         )}
@@ -775,7 +862,10 @@ function App() {
         )}
         <div className="totals">
           {[
-            [stats.length + " / " + bank.length, "Пройдено"],
+            [
+              stats.length + " / " + (bank.length + photoDrugs.length),
+              "Пройдено",
+            ],
             [n ? pct(right, n) + "%" : "—", "Точность"],
             [errors.length, "К повторению"],
           ].map(([v, l]) => (
@@ -795,13 +885,15 @@ function App() {
         )}
         <h2>Темы</h2>
         <div className="card stack listItem">
-          {[...topics, names.case, names.drug].map((t, i) => {
+          {[...topics, names.case, names.drug, names.photo].map((t, i) => {
             const qs =
-              i === 9
+              i === topics.length
                 ? cases
-                : i === 10
+                : i === topics.length + 1
                   ? drugs
-                  : tests.filter((q) => q.t === i);
+                  : i === topics.length + 2
+                    ? photoDrugs
+                    : tests.filter((q) => q.t === i);
             const ok = qs.filter((x) => db.stats[x.id]?.ok).length;
             return (
               <div key={t}>
@@ -842,10 +934,12 @@ function App() {
     const i = r.index,
       id = r.ids[i],
       q = byId[id],
+      multi = q.m && r.key !== "exam",
       ans = r.input[id] || [],
       checked = id in r.points,
       isExam = r.key === "exam",
       last = i === r.ids.length - 1,
+      visual = !!q.visual,
       openCard = r.reveal === id || checked;
     const n = r.ids.filter((k) =>
       isExam ? answered(r, k) : k in r.points,
@@ -854,7 +948,7 @@ function App() {
       if (checked) return;
       edit(
         (t) =>
-          (t.input[id] = q.m
+          (t.input[id] = multi
             ? ans.includes(index)
               ? ans.filter((j) => j !== index)
               : [...ans, index]
@@ -944,7 +1038,7 @@ function App() {
             </small>
             {markButton(id)}
           </div>
-          <h3>{q.s}</h3>
+          <h3>{q.name && !q.visual ? q.name : q.s}</h3>
           {r.earlier?.includes(id) && (
             <small>
               Формулировка обновлена после вашей попытки. Сохранён выбор из
@@ -954,7 +1048,7 @@ function App() {
           {q.o ? (
             <>
               <small>
-                {q.m
+                {multi
                   ? "Выберите все подходящие варианты"
                   : "Выберите один вариант"}
               </small>
@@ -979,7 +1073,9 @@ function App() {
                       disabled={checked}
                       onClick={() => select(j)}
                     >
-                      <span className={q.m ? "square" : ""}>{letters[z]}</span>
+                      <span className={multi ? "square" : ""}>
+                        {letters[z]}
+                      </span>
                       {q.fig ? <Figure q={q} j={j} /> : q.o[j]}
                       {right ? <Check /> : checked && sel ? <X /> : null}
                     </button>
@@ -989,35 +1085,36 @@ function App() {
             </>
           ) : (
             <>
-              <Photo q={q} zoom={zoom} />
-              {!q.img && q.name && (
+              {q.visual && <Photo q={q} zoom={zoom} />}
+              {!visual && q.name && !openCard && (
                 <p>Вспомните состав и применение препарата.</p>
               )}
-              {(q.name ? fields : ["Ваш ответ"]).map((v, j) =>
-                !q.img && q.name && !j ? null : (
-                  <label className="field" key={j}>
-                    {v}
-                    <textarea
-                      rows={q.name ? 2 : 6}
-                      placeholder={
-                        isExam
-                          ? "Введите ответ…"
-                          : "Можно ответить устно или записать здесь…"
-                      }
-                      readOnly={openCard}
-                      value={ans[j] || ""}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        edit((t) => {
-                          const a = t.input[id] || [];
-                          a[j] = value;
-                          t.input[id] = a;
-                        });
-                      }}
-                    />
-                  </label>
-                ),
-              )}
+              {!r.flash &&
+                (q.name ? fields : ["Ваш ответ"]).map((v, j) =>
+                  !visual && q.name && !j ? null : (
+                    <label className="field" key={j}>
+                      {v}
+                      <textarea
+                        rows={q.name ? 2 : 6}
+                        placeholder={
+                          isExam
+                            ? "Введите ответ…"
+                            : "Можно ответить устно или записать здесь…"
+                        }
+                        readOnly={openCard}
+                        value={ans[j] || ""}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          edit((t) => {
+                            const a = t.input[id] || [];
+                            a[j] = value;
+                            t.input[id] = a;
+                          });
+                        }}
+                      />
+                    </label>
+                  ),
+                )}
             </>
           )}
           {checked && (
@@ -1035,7 +1132,19 @@ function App() {
                   : "Добавлено в повторение"}
             </b>
           )}
-          {openCard && <Key q={q} />}
+          {openCard && (
+            <div className={r.flash ? "flipped" : ""}>
+              <Key q={q} />
+            </div>
+          )}
+          {r.flash && openCard && !checked && (
+            <button
+              className="text"
+              onClick={() => edit((t) => (t.reveal = null))}
+            >
+              Скрыть ответ
+            </button>
+          )}
           {!q.o && openCard && !checked && (
             <div className="actions">
               <button className="secondary" onClick={() => grade(false)}>
@@ -1084,7 +1193,7 @@ function App() {
               className="primary"
               onClick={() => edit((t) => (t.reveal = id))}
             >
-              Показать ответ
+              {r.flash ? "Перевернуть карточку" : "Показать ответ"}
             </button>
           ) : null}
         </div>
@@ -1153,7 +1262,13 @@ function App() {
                 onClick={() =>
                   isExam
                     ? show("exam")
-                    : launch(r.key, mix(r.ids.map((id) => byId[id])), r.label)
+                    : launch(
+                        r.key,
+                        r.ids.map((id) => byId[id]),
+                        r.label,
+                        false,
+                        r.flash,
+                      )
                 }
               >
                 Ещё раз
@@ -1173,16 +1288,17 @@ function App() {
                   <h2>{book(id)}</h2>
                   {markButton(id)}
                 </div>
-                <h3>{q.s}</h3>
-                <Photo q={q} zoom={zoom} />
+                <h3>{q.name && !q.visual ? q.name : q.s}</h3>
                 <div>
                   <small>Ваш ответ</small>
-                  {(q.name ? fields : [""]).map((v, j) => (
-                    <p key={j}>
-                      {v && v + " — "}
-                      {a[j]?.trim() || "Пропущено"}
-                    </p>
-                  ))}
+                  {(q.name ? fields : [""]).map((v, j) =>
+                    q.name && !j && !a[0] ? null : (
+                      <p key={j}>
+                        {v && v + " — "}
+                        {a[j]?.trim() || "Пропущено"}
+                      </p>
+                    ),
+                  )}
                 </div>
                 <Key q={q} />
                 <label className="field">
@@ -1237,6 +1353,7 @@ function App() {
                 {r.points[id] ? "✓" : "×"}　{i + 1}.{" "}
                 {byId[id].name || byId[id].s}
               </summary>
+              {byId[id].visual && <Photo q={byId[id]} zoom={zoom} />}
               <Key q={byId[id]} ans={r.input[id]} review />
               {markButton(id)}
             </details>
@@ -1249,7 +1366,7 @@ function App() {
     );
   }
   function popup() {
-    if (modal === "welcome")
+    if (modal === "welcome" || modal === "splash")
       return (
         <div className="welcome">
           <div className="portrait">
@@ -1269,9 +1386,7 @@ function App() {
               напишите мне в телеграме
             </p>
             <TG />
-            <button className="primary" onClick={close}>
-              Начать подготовку <ArrowRight size={19} />
-            </button>
+            {modal === "splash" && <div className="loading" />}
           </div>
         </div>
       );
@@ -1324,7 +1439,7 @@ function App() {
             <button
               className="primary"
               onClick={() => {
-                set({ ...empty(), seen: true });
+                set(empty());
                 go("home");
               }}
             >
@@ -1362,7 +1477,13 @@ function App() {
             <button
               className="secondary"
               onClick={() =>
-                launch(pending.k, pending.arr, pending.label, true)
+                launch(
+                  pending.k,
+                  pending.arr,
+                  pending.label,
+                  true,
+                  pending.flash,
+                )
               }
             >
               Начать новую
@@ -1434,57 +1555,26 @@ function App() {
           </div>
         </div>
       );
-    const arr = modal === "train" ? tests : modal === "case" ? cases : drugs;
-    const fresh = arr.filter((q) => q.edition === 2);
-    const studyNew = () => {
-      const recent = mix(fresh).sort(
-        (a, b) => (db.stats[a.id]?.n || 0) - (db.stats[b.id]?.n || 0),
-      );
-      launch(modal, recent.slice(0, size), names[modal] + " · Новые");
-    };
+    const pool =
+      modal === "topics"
+        ? tests.filter((q) => q.t === topic)
+        : modal === "case"
+          ? cases
+          : modal === "photo"
+            ? photoDrugs
+            : drugs;
+    const title = modal === "topics" ? topics[topic] : names[modal];
     return (
-      <div className="stack">
-        <h2>{names[modal]}</h2>
-        <p>
-          {modal === "train"
-            ? "Случайные вопросы с одним или несколькими ответами. После проверки увидите ключ."
-            : "Ответьте устно или письменно, откройте образец и отметьте, что хотите повторить."}
-        </p>
-        {sizes()}
-        <button
-          className="primary"
-          onClick={() => launch(modal, mix(arr).slice(0, size))}
-        >
-          Начать · {size} <ArrowRight size={18} />
-        </button>
-        <button className="secondary" onClick={studyNew}>
-          Только новые · {Math.min(fresh.length, size)} из {fresh.length}
-        </button>
-        <small>
-          В новой подборке сначала идут задания, которые вы решали реже.
-        </small>
-        {modal !== "train" && (
-          <button className="secondary" onClick={() => launch(modal, mix(arr))}>
-            Все карточки · {arr.length}
-          </button>
-        )}
-        {modal === "drug" && (
-          <button
-            className="secondary"
-            onClick={() => launch(modal, mix(examDrugs), "Препараты из билета")}
-          >
-            Фото для экзамена · {examDrugs.length}
-          </button>
-        )}
-        {modal === "drug" && (
-          <button
-            className="secondary"
-            onClick={() => launch(modal, mix(arr.filter((q) => q.img)))}
-          >
-            Только с фото · {arr.filter((q) => q.img).length}
-          </button>
-        )}
-      </div>
+      <Series
+        mode={modal}
+        title={title}
+        pool={pool}
+        onStart={(arr, flash) =>
+          launch(modal, arr, title + (flash ? " · Карточки" : ""), false, flash)
+        }
+      >
+        {continuation(modal)}
+      </Series>
     );
   }
   return (
@@ -1552,7 +1642,11 @@ function App() {
         <TG />
       </footer>
       {modal && (
-        <Modal key={modal} close={close} wide={modal === "welcome"}>
+        <Modal
+          key={modal}
+          close={close}
+          wide={modal === "welcome" || modal === "splash"}
+        >
           {popup()}
         </Modal>
       )}
