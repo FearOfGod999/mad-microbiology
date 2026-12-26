@@ -1,0 +1,1516 @@
+import React, { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Bookmark,
+  Settings,
+  ArrowUpRight,
+  Clock3,
+  Info,
+  ChartNoAxesColumnIncreasing,
+  ListChecks,
+  Zap,
+  Stethoscope,
+  Microscope,
+  Send,
+  X,
+  ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  Check,
+  RotateCcw,
+  Grid3X3,
+  Search,
+  Maximize2,
+  CheckCircle2,
+  XCircle,
+  Play,
+  ChartPie,
+  Focus,
+} from "lucide-react";
+import "@fontsource-variable/manrope";
+import portrait from "./media/welcome.png";
+import bank from "./bank.json";
+import "./style.css";
+
+const files = import.meta.glob("./photos/*", {
+  eager: true,
+  import: "default",
+});
+const photos = Object.fromEntries(
+  Object.entries(files).map(([k, v]) => [Number(k.match(/image(\d+)/)[1]), v]),
+);
+const title = "Безумная Микробиология";
+const topics = [
+  "Вирусология",
+  "Микология и протозоология",
+  "Антимикробные препараты",
+  "Иммунология",
+  "Генетика и бактериофаги",
+  "Микробиота и санитария",
+  "Частная бактериология",
+  "Инфекция и эпидемиология",
+  "Общая микробиология",
+];
+const names = {
+  exam: "Пробный экзамен",
+  train: "Тренировка",
+  topics: "Тесты по темам",
+  marathon: "Марафон",
+  case: "Ситуационные задачи",
+  drug: "Макропрепараты",
+  errors: "Работа над ошибками",
+  saved: "Закладки",
+  progress: "Прогресс",
+  settings: "Настройки",
+  method: "Методика экзамена",
+  all: "Все задания",
+};
+const byId = Object.fromEntries(bank.map((x) => [x.id, x])),
+  tests = bank.filter((x) => x.o),
+  cases = bank.filter((x) => x.id.startsWith("З")),
+  drugs = bank.filter((x) => x.name);
+const modes = [
+  [
+    "train",
+    ChartNoAxesColumnIncreasing,
+    "Случайные тесты из всех тем",
+    "#bafa4c",
+  ],
+  ["topics", ListChecks, "Короткие серии по разделам", "#72d8ff"],
+  ["marathon", Zap, "Все тесты с сохранением", "#ffda63"],
+  ["case", Stethoscope, "Письменный ответ и самопроверка", "#cd95ff"],
+  ["drug", Microscope, "Карточки с фото и описанием", "#55ebe0"],
+  ["errors", Focus, "Повтор сложных заданий", "#ff8d97"],
+];
+const key = "madMicro.1";
+function empty() {
+  return {
+    seen: false,
+    shuffle: true,
+    large: false,
+    runs: {},
+    saved: [],
+    stats: {},
+    history: [],
+  };
+}
+function read() {
+  try {
+    const x = { ...empty(), ...JSON.parse(localStorage.getItem(key)) };
+    for (const [k, r] of Object.entries(x.runs))
+      if (!r.ids.every((id) => byId[id])) delete x.runs[k];
+    return x;
+  } catch {
+    return empty();
+  }
+}
+const mix = (arr) => {
+  let a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    let j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+const book = (id) =>
+  byId[id].o ? topics[byId[id].t] : byId[id].name ? "Макропрепарат" : "Задача";
+const letters = "АБВГДЕЖЗ";
+const fields = ["Название", "Состав", "Применение"];
+const weight = (id) => (byId[id].o ? 1 : byId[id].name ? 20 : 50);
+const answered = (r, id) =>
+  !!r.input[id]?.some((v) => typeof v === "number" || v.trim());
+const correct = (q, a = []) =>
+  q.a.length === a.length && q.a.every((v) => a.includes(v));
+const sum = (r) => Object.values(r.points).reduce((a, b) => a + b, 0);
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+function logScore(d, id, ok) {
+  let s = d.stats[id] || { n: 0, right: 0 };
+  d.stats[id] = { n: s.n + 1, right: s.right + Number(ok), ok };
+}
+function record(d, r) {
+  const exam = r.key === "exam";
+  const line = {
+    key: r.key,
+    label: r.label,
+    date: r.date,
+    n: r.ids.length,
+    score: sum(r),
+    max: exam ? 100 : r.ids.length,
+    partial: exam && Object.keys(r.points).length < 32,
+  };
+  d.history = [line, ...d.history.filter((v) => v.date !== r.date)].slice(
+    0,
+    40,
+  );
+}
+function submit(d, r) {
+  r.done = true;
+  if (r.key === "exam") {
+    for (let id of r.ids) {
+      if (!byId[id].o) continue;
+      const ok = correct(byId[id], r.input[id]);
+      r.points[id] = +ok;
+      logScore(d, id, ok);
+    }
+    r.index = 30;
+  }
+  record(d, r);
+}
+function Brand() {
+  return (
+    <svg
+      viewBox="0 0 52 52"
+      width="46"
+      height="46"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <g transform="rotate(43 26 26)">
+        <rect x="14" y="4" width="24" height="44" rx="12" />
+        {[14, 22, 30, 38].map((y) => (
+          <path key={y} d={"M10 " + y + "h4 M38 " + y + "h4"} />
+        ))}
+        <path d="M26 0v4m0 44v4M14 4l3 4m18 36 3 4M38 4l-3 4M17 44l-3 4M22 18l1-3m7 6h.1M22 28h.1m7 3-1 4M22 39h.1" />
+      </g>
+    </svg>
+  );
+}
+function TG() {
+  return (
+    <a
+      className="tg"
+      href="https://t.me/brainfucker01"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <Send size={20} /> @brainfucker01
+    </a>
+  );
+}
+function Icon({ icon: Icon, label, active, ...p }) {
+  return (
+    <button
+      type="button"
+      className={"icon " + (active ? "active" : "")}
+      aria-label={label}
+      title={label}
+      {...p}
+    >
+      <Icon size={21} fill={active ? "currentColor" : "none"} />
+    </button>
+  );
+}
+function Line({ a, b }) {
+  return (
+    <div className="line">
+      <i style={{ width: pct(a, b) + "%" }} />
+    </div>
+  );
+}
+function Modal({ children, close, wide = false }) {
+  const ref = useRef();
+  useEffect(() => {
+    const el = ref.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className={wide ? "wide" : ""}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) close();
+      }}
+    >
+      <div className="modal">
+        <div className="close">
+          <Icon label="Закрыть" icon={X} onClick={close} />
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+function Method() {
+  return (
+    <div className="stack">
+      <span className="eyebrow">КГМУ · Лечебное дело · III курс · 2026/27</span>
+      <h2>Методика экзамена</h2>
+      <p>
+        Письменный билет. На все три части даётся 55 минут. Можно возвращаться к
+        вопросам до сдачи.
+      </p>
+      {[
+        "30 тестов с одним ответом",
+        "Ситуационная задача",
+        "Описание макропрепарата",
+      ].map((v, i) => (
+        <div className="row rule" key={v}>
+          <b>{v}</b>
+          <strong>{[30, 50, 20][i]}%</strong>
+        </div>
+      ))}
+      <p>
+        Каждый верный тест даёт 1 балл. В задаче ответьте на все вопросы. Для
+        препарата укажите название, состав и применение.
+      </p>
+      <p>
+        После сдачи или по истечении времени тесты проверяются автоматически.
+        Сверьте письменные ответы с образцами и укажите частичный балл
+        самостоятельно.
+      </p>
+      <details>
+        <summary>Памятка для аудитории</summary>
+        <p>
+          Возьмите зачётную книжку и халат. На первом листе укажите дату,
+          группу, ФИО, вариант, номер задачи и время получения. На бланке
+          препарата укажите дату, группу и ФИО. В конце запишите время сдачи и
+          поставьте подпись.
+        </p>
+      </details>
+      <small>
+        Это тренировочная оценка за билет. Итог по дисциплине учитывает и работу
+        в семестре. Здесь используются учебные адаптации, без практических
+        лабораторных протоколов.
+      </small>
+    </div>
+  );
+}
+function Photo({ q, zoom }) {
+  return q.img ? (
+    <button
+      className="photo"
+      aria-label="Увеличить фото"
+      onClick={() => zoom(q.img)}
+    >
+      <img
+        className={q.img === 14 ? "turn" : ""}
+        src={photos[q.img]}
+        alt="Упаковка препарата"
+      />
+      <Maximize2 size={18} />
+    </button>
+  ) : null;
+}
+function Key({ q, ans, review = false }) {
+  return (
+    <div className="stack solution">
+      {q.o ? (
+        <>
+          {review && (
+            <div>
+              <small>Ваш ответ</small>
+              <p>{ans?.map((i) => q.o[i]).join(" · ") || "Пропущено"}</p>
+            </div>
+          )}
+          <div>
+            <small>Правильный ответ</small>
+            <b>{q.a.map((i) => q.o[i]).join(" · ")}</b>
+          </div>
+          {q.e && <p>{q.e}</p>}
+        </>
+      ) : (
+        q.a.map((v, i) => (
+          <div key={i}>
+            <small>{q.name ? fields[i] : "Образец ответа"}</small>
+            <p>{v}</p>
+          </div>
+        ))
+      )}
+      <small>
+        {q.o && !q.e && !q.exam && "Ключ сборника · "}
+        {q.id} · {q.loc}{" "}
+        {q.url && (
+          <a href={q.url} target="_blank" rel="noreferrer">
+            Источник ↗
+          </a>
+        )}
+      </small>
+    </div>
+  );
+}
+function App() {
+  const [db, set] = useState(read),
+    [page, setPage] = useState("home"),
+    [modal, show] = useState(db.seen ? "" : "welcome"),
+    [failed, fail] = useState(false);
+  const [size, resize] = useState(10),
+    [filter, filterBy] = useState(""),
+    [topic, choose] = useState(null),
+    [zoomId, zoom] = useState(null);
+  const [now, tick] = useState(Date.now),
+    [pending, plan] = useState(null);
+  const exam = db.runs.exam;
+  const stats = Object.values(db.stats),
+    errors = Object.keys(db.stats).filter((id) => !db.stats[id].ok && byId[id]);
+  const counts = { saved: db.saved, errors };
+  const seconds = exam
+    ? Math.max(0, Math.ceil((exam.date + 3300000 - now) / 1000))
+    : 0;
+  const clock =
+    Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  const mutate = (fn) =>
+    set((prev) => {
+      const d = structuredClone(prev);
+      fn(d);
+      return d;
+    });
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(db));
+    } catch {
+      fail(true);
+    }
+  }, [db]);
+  useEffect(() => {
+    if (!exam || exam.done) return;
+    const interval = setInterval(() => tick(Date.now()), 500);
+    return () => clearInterval(interval);
+  }, [exam?.date, exam?.done]);
+  useEffect(() => {
+    if (exam && !exam.done && seconds === 0) {
+      mutate((d) => {
+        const r = d.runs.exam;
+        if (!r.done) {
+          r.timeout = true;
+          submit(d, r);
+        }
+      });
+      show("");
+      zoom(null);
+      setPage("exam");
+      window.scrollTo(0, 0);
+    }
+  }, [seconds, exam?.done]);
+  function close() {
+    if (modal === "welcome") mutate((d) => (d.seen = true));
+    show("");
+  }
+  function go(p) {
+    close();
+    setPage(p);
+    filterBy("");
+    choose(null);
+    window.scrollTo(0, 0);
+  }
+  function target(k) {
+    return "run." + k;
+  }
+  const active = page.startsWith("run.")
+    ? db.runs[page.slice(4)]
+    : page === "exam"
+      ? exam
+      : null;
+  function resume(k) {
+    tick(Date.now());
+    go(k === "exam" ? "exam" : target(k));
+  }
+  function launch(k, arr, label = names[k], force = false) {
+    if (!arr.length) return;
+    const old = db.runs[k];
+    if (old && !old.done && !force) {
+      plan({ k, arr, label });
+      show("replace");
+      return;
+    }
+    const date = Date.now(),
+      ids = arr.map((q) => q.id),
+      orders = {};
+    for (const q of arr)
+      if (q.o) {
+        const order = q.o.map((_, i) => i);
+        orders[q.id] = db.shuffle ? mix(order) : order;
+      }
+    const run = {
+      key: k,
+      label,
+      date,
+      ids,
+      orders,
+      index: 0,
+      input: {},
+      points: {},
+      done: false,
+    };
+    mutate((d) => (d.runs[k] = run));
+    tick(date);
+    resume(k);
+  }
+  function open(k) {
+    if (k === "topics" || k === "progress" || k === "saved" || k === "errors") {
+      go(k);
+      return;
+    }
+    if (db.runs[k] && !db.runs[k].done) {
+      resume(k);
+      return;
+    }
+    if (k === "marathon") {
+      launch(k, mix(tests));
+      return;
+    }
+    show(k);
+  }
+  function startExam() {
+    launch("exam", [
+      ...mix(tests.filter((x) => x.exam)).slice(0, 30),
+      mix(cases)[0],
+      mix(drugs.filter((x) => x.img))[0],
+    ]);
+  }
+  function bookmark(id) {
+    mutate((d) => {
+      d.saved = d.saved.includes(id)
+        ? d.saved.filter((v) => v !== id)
+        : [id, ...d.saved];
+    });
+  }
+  function markButton(id) {
+    return (
+      <Icon
+        label={db.saved.includes(id) ? "Убрать из закладок" : "В закладки"}
+        icon={Bookmark}
+        active={db.saved.includes(id)}
+        onClick={() => bookmark(id)}
+      />
+    );
+  }
+  function edit(fn) {
+    mutate((d) => fn(d.runs[active.key], d));
+  }
+  function jump(i) {
+    edit((r) => (r.index = i));
+    show("");
+    window.scrollTo(0, 0);
+  }
+  function finish() {
+    edit((r, d) => submit(d, r));
+    show("");
+    window.scrollTo(0, 0);
+  }
+  function continuation(k) {
+    const r = db.runs[k];
+    return r && !r.done ? (
+      <button className="row card resume" onClick={() => resume(k)}>
+        <Play size={18} /> Продолжить · {r.label}{" "}
+        <span>
+          {r.index + 1} / {r.ids.length}
+        </span>
+        <ChevronRight />
+      </button>
+    ) : null;
+  }
+  function intro(k, description) {
+    return (
+      <>
+        <button className="text" onClick={() => go("home")}>
+          <ArrowLeft size={17} /> Главная
+        </button>
+        <h1>{names[k]}</h1>
+        {description && <p>{description}</p>}
+      </>
+    );
+  }
+  function sizes() {
+    return (
+      <div className="chips">
+        {[5, 10, 15].map((n) => (
+          <button
+            key={n}
+            className={size === n ? "selected" : ""}
+            onClick={() => resize(n)}
+          >
+            {n} заданий
+          </button>
+        ))}
+      </div>
+    );
+  }
+  function home() {
+    return (
+      <>
+        <section className="hero">
+          <h1>Пробный экзамен</h1>
+          <div className="spec">
+            <b>
+              <Clock3 size={23} />
+              {exam && !exam.done ? clock : "55 минут"}
+            </b>
+            <span>30 тестов · 1 задача · 1 препарат</span>
+          </div>
+          <div className="actions">
+            <button className="primary big" onClick={() => open("exam")}>
+              {exam && !exam.done ? "Продолжить" : "Начать экзамен"}{" "}
+              <ArrowUpRight />
+            </button>
+            <button className="text white" onClick={() => show("method")}>
+              <Info size={21} />
+              Методика
+            </button>
+          </div>
+        </section>
+        {exam?.done && (
+          <button className="resume row card" onClick={() => resume("exam")}>
+            <ChartPie size={20} />
+            {exam.ids.every((id) => id in exam.points)
+              ? "Разбор последнего экзамена"
+              : "Оценить письменные ответы"}
+            <ChevronRight />
+          </button>
+        )}
+        <h2 className="modeTitle">Режимы подготовки</h2>
+        <div className="grid">
+          {modes.map(([k, I, desc, color]) => {
+            const r = db.runs[k];
+            return (
+              <button
+                key={k}
+                className="mode card"
+                style={{ "--c": color }}
+                onClick={() => open(k)}
+              >
+                <span className="tile">
+                  <I size={36} strokeWidth={2} />
+                </span>
+                <span className="caption">
+                  <b>{names[k]}</b>
+                  <span>
+                    {r && !r.done
+                      ? "Продолжить · " + (r.index + 1) + " из " + r.ids.length
+                      : k === "errors" && errors.length
+                        ? "К повторению · " + errors.length
+                        : k === "marathon"
+                          ? "Все " + tests.length + " тестов с сохранением"
+                          : desc}
+                  </span>
+                </span>
+                <ArrowUpRight className="corner" size={21} />
+              </button>
+            );
+          })}
+        </div>
+      </>
+    );
+  }
+  function topicPage() {
+    const groups = topics.map((name, i) => tests.filter((q) => q.t === i));
+    const list = groups[topic];
+    return (
+      <section className="inner stack">
+        {intro(
+          "topics",
+          "Выберите тему и размер серии. Внутри каждой серии вопросы перемешиваются.",
+        )}
+        {continuation("topics")}
+        {sizes()}
+        {list ? (
+          <>
+            <button className="text" onClick={() => choose(null)}>
+              <ArrowLeft size={18} />
+              Все темы
+            </button>
+            <h2>{topics[topic]}</h2>
+            <div className="pairs">
+              {Array.from({ length: Math.ceil(list.length / size) }, (_, i) => {
+                const part = list.slice(i * size, (i + 1) * size),
+                  label =
+                    topics[topic] +
+                    " · " +
+                    (i * size + 1) +
+                    "–" +
+                    (i * size + part.length);
+                const n = part.filter((q) => db.stats[q.id]?.ok).length;
+                return (
+                  <button
+                    key={i}
+                    className="stack card listItem"
+                    onClick={() => launch("topics", mix(part), label)}
+                  >
+                    <div className="row">
+                      <b>Серия {i + 1}</b>
+                      <span>
+                        {n} / {part.length} верно
+                      </span>
+                      <ChevronRight />
+                    </div>
+                    <Line a={n} b={part.length} />
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <div className="pairs">
+            {groups.map((g, i) => (
+              <button
+                key={i}
+                className="stack card listItem"
+                onClick={() => choose(i)}
+              >
+                <div className="row">
+                  <b>{topics[i]}</b>
+                  <ChevronRight />
+                </div>
+                <small>
+                  {g.length} тестов · серий {Math.ceil(g.length / size)}
+                </small>
+                <Line
+                  a={g.filter((x) => db.stats[x.id]?.ok).length}
+                  b={g.length}
+                />
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
+  function collection(k) {
+    const ids = counts[k],
+      visible = ids.filter((id) =>
+        (byId[id].s + book(id) + id)
+          .toLowerCase()
+          .includes(filter.toLowerCase()),
+      );
+    return (
+      <section className="inner stack">
+        {intro(
+          k,
+          k === "saved"
+            ? "Вопросы и карточки, которые вы отметили."
+            : "После верного ответа задание исчезнет из этого списка.",
+        )}
+        {continuation(k)}
+        {!!ids.length && (
+          <>
+            <label className="search">
+              <Search size={20} />
+              <input
+                placeholder="Поиск по вопросам и темам"
+                value={filter}
+                onChange={(e) => filterBy(e.target.value)}
+              />
+            </label>
+            <button
+              className="primary"
+              disabled={!visible.length}
+              onClick={() => launch(k, mix(visible.map((id) => byId[id])))}
+            >
+              Пройти подборку · {visible.length}
+              <Play size={17} />
+            </button>
+            {visible.map((id) => (
+              <div key={id} className="row card listItem">
+                <button
+                  className="stack plain"
+                  onClick={() => launch(k, [byId[id]])}
+                >
+                  <small>{book(id)}</small>
+                  {byId[id].name || byId[id].s}
+                </button>
+                {markButton(id)}
+              </div>
+            ))}
+            {!visible.length && <p>По вашему запросу ничего не найдено.</p>}
+          </>
+        )}
+        {!ids.length && (
+          <div className="stack card empty">
+            <CheckCircle2 />
+            <b>
+              {k === "saved"
+                ? "Закладок пока нет"
+                : "Сейчас нет заданий с ошибками"}
+            </b>
+            <p>
+              {k === "saved"
+                ? "Нажмите значок закладки рядом с вопросом, чтобы сохранить его здесь."
+                : "Здесь появятся тесты с ошибками и карточки, которые вы захотите повторить."}
+            </p>
+            <button className="primary" onClick={() => open("train")}>
+              К тренировке
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
+  function progress() {
+    const n = stats.reduce((v, s) => v + s.n, 0),
+      right = stats.reduce((v, s) => v + s.right, 0);
+    return (
+      <section className="inner stack">
+        {intro(
+          "progress",
+          "Данные хранятся в этом браузере. В статистику входят проверенные тесты и самооценка карточек.",
+        )}
+        <div className="totals">
+          {[
+            [stats.length + " / " + bank.length, "Пройдено"],
+            [n ? pct(right, n) + "%" : "—", "Точность"],
+            [errors.length, "К повторению"],
+          ].map(([v, l]) => (
+            <div className="card" key={l}>
+              <h2>{v}</h2>
+              <small>{l}</small>
+            </div>
+          ))}
+        </div>
+        {Object.keys(db.runs).map((k) => (
+          <React.Fragment key={k}>{continuation(k)}</React.Fragment>
+        ))}
+        {exam?.done && (
+          <button className="secondary" onClick={() => resume("exam")}>
+            Последний экзамен · разбор <ArrowRight size={17} />
+          </button>
+        )}
+        <h2>Темы</h2>
+        <div className="card stack listItem">
+          {[...topics, names.case, names.drug].map((t, i) => {
+            const qs =
+              i === 9
+                ? cases
+                : i === 10
+                  ? drugs
+                  : tests.filter((q) => q.t === i);
+            const ok = qs.filter((x) => db.stats[x.id]?.ok).length;
+            return (
+              <div key={t}>
+                <div className="row">
+                  <b>{t}</b>
+                  <span>
+                    {ok} / {qs.length}
+                  </span>
+                </div>
+                <Line a={ok} b={qs.length} />
+              </div>
+            );
+          })}
+        </div>
+        <h2>Последние попытки</h2>
+        {!db.history.length && (
+          <p>Здесь появятся завершённые серии и экзамены.</p>
+        )}
+        {db.history.map((h) => (
+          <div className="row rule" key={h.date}>
+            <div>
+              <b>{h.label}</b>
+              <small>{new Date(h.date).toLocaleString("ru-RU")}</small>
+            </div>
+            <strong>
+              {h.score} / {h.max}
+              {h.partial ? "*" : ""}
+            </strong>
+          </div>
+        ))}
+        {db.history.some((h) => h.partial) && (
+          <small>* Письменные части оценены не полностью.</small>
+        )}
+      </section>
+    );
+  }
+  function runner(r) {
+    const i = r.index,
+      id = r.ids[i],
+      q = byId[id],
+      ans = r.input[id] || [],
+      checked = id in r.points,
+      isExam = r.key === "exam",
+      last = i === r.ids.length - 1,
+      openCard = r.reveal === id || checked;
+    const n = r.ids.filter((k) =>
+      isExam ? answered(r, k) : k in r.points,
+    ).length;
+    function select(index) {
+      if (checked) return;
+      edit(
+        (t) =>
+          (t.input[id] = q.m
+            ? ans.includes(index)
+              ? ans.filter((j) => j !== index)
+              : [...ans, index]
+            : [index]),
+      );
+    }
+    function grade(ok) {
+      edit((t, d) => {
+        if (!(id in t.points)) {
+          t.points[id] = +ok;
+          logScore(d, id, ok);
+        }
+      });
+    }
+    function next() {
+      if (!isExam && n === r.ids.length) {
+        finish();
+        return;
+      }
+      if (last) {
+        if (isExam) show("finish");
+        else if (n === r.ids.length) finish();
+        else jump(r.ids.findIndex((k) => !(k in r.points)));
+      } else jump(i + 1);
+    }
+    return (
+      <section className="inner stack">
+        <div className="row topLine">
+          <button className="text" onClick={() => go("home")}>
+            <ArrowLeft size={18} />
+            {isExam ? "На главную" : "Сохранить и выйти"}
+          </button>
+          {isExam ? (
+            <>
+              <b className={"timer " + (seconds < 300 ? "low" : "")}>
+                <Clock3 size={18} />
+                {clock}
+              </b>
+              <button
+                className="secondary compact"
+                onClick={() => show("finish")}
+              >
+                Сдать
+              </button>
+            </>
+          ) : (
+            <small>Верно · {sum(r)}</small>
+          )}
+        </div>
+        <div>
+          <div className="row">
+            <b>{r.label}</b>
+            <button
+              title="Навигация по заданиям"
+              className="text"
+              onClick={() => show("map")}
+            >
+              <Grid3X3 size={18} />
+              {i + 1} / {r.ids.length}
+            </button>
+          </div>
+          <Line a={n} b={r.ids.length} />
+        </div>
+        {isExam && (
+          <div className="chips tabs">
+            {["Тесты", "Задача", "Препарат"].map((v, j) => (
+              <button
+                key={v}
+                className={(i < 30 ? 0 : i - 29) === j ? "selected" : ""}
+                onClick={() => jump(j ? 29 + j : Math.min(i, 29))}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        )}
+        <article key={id} className="card problem stack">
+          <div className="row">
+            <small className="eyebrow">
+              {isExam
+                ? q.o
+                  ? "Тест " + (i + 1)
+                  : q.name
+                    ? "Макропрепарат · 20 баллов"
+                    : "Задача · 50 баллов"
+                : book(id)}
+            </small>
+            {markButton(id)}
+          </div>
+          <h3>{q.s}</h3>
+          {q.o ? (
+            <>
+              <small>
+                {q.m
+                  ? "Выберите все подходящие варианты"
+                  : "Выберите один вариант"}
+              </small>
+              <div className="options">
+                {r.orders[id].map((j, z) => {
+                  const sel = ans.includes(j),
+                    right = checked && q.a.includes(j);
+                  return (
+                    <button
+                      key={j}
+                      className={
+                        "option " +
+                        (right
+                          ? "right"
+                          : sel
+                            ? checked
+                              ? "wrong"
+                              : "chosen"
+                            : "")
+                      }
+                      aria-pressed={sel}
+                      disabled={checked}
+                      onClick={() => select(j)}
+                    >
+                      <span className={q.m ? "square" : ""}>{letters[z]}</span>
+                      {q.o[j]}
+                      {right ? <Check /> : checked && sel ? <X /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <>
+              <Photo q={q} zoom={zoom} />
+              {!q.img && q.name && (
+                <p>Вспомните состав и применение препарата.</p>
+              )}
+              {(q.name ? fields : ["Ваш ответ"]).map((v, j) =>
+                !q.img && q.name && !j ? null : (
+                  <label className="field" key={j}>
+                    {v}
+                    <textarea
+                      rows={q.name ? 2 : 6}
+                      placeholder={
+                        isExam
+                          ? "Введите ответ…"
+                          : "Можно ответить устно или записать здесь…"
+                      }
+                      readOnly={openCard}
+                      value={ans[j] || ""}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        edit((t) => {
+                          const a = t.input[id] || [];
+                          a[j] = value;
+                          t.input[id] = a;
+                        });
+                      }}
+                    />
+                  </label>
+                ),
+              )}
+            </>
+          )}
+          {checked && (
+            <b
+              role="status"
+              className={"result " + (r.points[id] ? "yes" : "no")}
+            >
+              {r.points[id] ? <CheckCircle2 /> : <XCircle />}
+              {q.o
+                ? r.points[id]
+                  ? "Верно"
+                  : "Есть ошибка"
+                : r.points[id]
+                  ? "Знаю"
+                  : "Добавлено в повторение"}
+            </b>
+          )}
+          {openCard && <Key q={q} />}
+          {!q.o && openCard && !checked && (
+            <div className="actions">
+              <button className="secondary" onClick={() => grade(false)}>
+                <RotateCcw size={17} />
+                Повторить
+              </button>
+              <button className="primary" onClick={() => grade(true)}>
+                <Check size={18} />
+                Знаю
+              </button>
+            </div>
+          )}
+        </article>
+        <div className="row navButtons">
+          <button
+            className="secondary"
+            disabled={!i}
+            onClick={() => jump(i - 1)}
+          >
+            <ArrowLeft size={18} />
+            Назад
+          </button>
+          {isExam || checked ? (
+            <button className="primary" onClick={next}>
+              {!isExam && n === r.ids.length
+                ? "Итоги"
+                : last
+                  ? isExam
+                    ? "Сдать билет"
+                    : n === r.ids.length
+                      ? "Итоги"
+                      : "К пропущенным"
+                  : "Дальше"}
+              <ArrowRight size={19} />
+            </button>
+          ) : q.o ? (
+            <button
+              className="primary"
+              disabled={!ans.length}
+              onClick={() => grade(correct(q, ans))}
+            >
+              Проверить <Check size={18} />
+            </button>
+          ) : !openCard ? (
+            <button
+              className="primary"
+              onClick={() => edit((t) => (t.reveal = id))}
+            >
+              Показать ответ
+            </button>
+          ) : null}
+        </div>
+        {isExam && <small>Таймер идёт, даже если вы закроете страницу.</small>}
+      </section>
+    );
+  }
+  function results(r) {
+    const isExam = r.key === "exam",
+      all = Object.keys(r.points).length === r.ids.length;
+    const bad = r.ids.filter(
+      (id) => id in r.points && r.points[id] < (isExam ? weight(id) : 1),
+    );
+    const total = isExam ? 100 : r.ids.length;
+    return (
+      <section className="inner stack">
+        <button className="text" onClick={() => go("home")}>
+          <ArrowLeft size={18} />
+          Главная
+        </button>
+        <div className="card problem stack">
+          <span className="eyebrow">
+            {r.label}
+            {r.timeout ? " · время истекло" : ""}
+          </span>
+          <h1>
+            {sum(r)} из {total}
+          </h1>
+          <Line a={sum(r)} b={total} />
+          {isExam ? (
+            <>
+              <p>
+                Тесты ·{" "}
+                {r.ids.slice(0, 30).reduce((a, id) => a + r.points[id], 0)} из
+                30　 Задача · {r.points[r.ids[30]] ?? "—"} из 50　 Препарат ·{" "}
+                {r.points[r.ids[31]] ?? "—"} из 20
+              </p>
+              <p>
+                {all
+                  ? "Учебный результат за билет с учётом самооценки."
+                  : "Промежуточный результат. Оцените обе письменные части ниже."}
+              </p>
+            </>
+          ) : (
+            <p>
+              Правильных ответов и усвоенных карточек · {pct(sum(r), total)}%
+            </p>
+          )}
+          <div className="actions">
+            {!!bad.length && (
+              <button
+                className="secondary"
+                onClick={() =>
+                  launch(
+                    "errors",
+                    bad.map((id) => byId[id]),
+                  )
+                }
+              >
+                Повторить ошибки · {bad.length}
+              </button>
+            )}
+            {all && (
+              <button
+                className="primary"
+                onClick={() =>
+                  isExam
+                    ? show("exam")
+                    : launch(r.key, mix(r.ids.map((id) => byId[id])), r.label)
+                }
+              >
+                Ещё раз
+                <RotateCcw size={17} />
+              </button>
+            )}
+          </div>
+        </div>
+        {isExam &&
+          r.ids.slice(30).map((id) => {
+            const q = byId[id],
+              max = weight(id),
+              a = r.input[id] || [];
+            return (
+              <article className="stack card problem" key={id}>
+                <div className="row">
+                  <h2>{book(id)}</h2>
+                  {markButton(id)}
+                </div>
+                <h3>{q.s}</h3>
+                <Photo q={q} zoom={zoom} />
+                <div>
+                  <small>Ваш ответ</small>
+                  {(q.name ? fields : [""]).map((v, j) => (
+                    <p key={j}>
+                      {v && v + " — "}
+                      {a[j]?.trim() || "Пропущено"}
+                    </p>
+                  ))}
+                </div>
+                <Key q={q} />
+                <label className="field">
+                  Самооценка от 0 до {max}
+                  <select
+                    value={r.points[id] ?? ""}
+                    onChange={(ev) => {
+                      const score = +ev.target.value;
+                      edit((t, d) => {
+                        const old = t.points[id];
+                        if (old !== undefined) {
+                          d.stats[id].n--;
+                          d.stats[id].right -= Number(old === max);
+                        }
+                        t.points[id] = score;
+                        logScore(d, id, score === max);
+                        record(d, t);
+                      });
+                    }}
+                  >
+                    <option value="" disabled>
+                      Выберите балл
+                    </option>
+                    {Array.from({ length: max + 1 }, (_, i) => (
+                      <option
+                        key={i}
+                        value={i}
+                        disabled={!!i && !answered(r, id)}
+                      >
+                        {i}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {!answered(r, id) && (
+                  <small>Письменный ответ не дан. Доступно 0 баллов.</small>
+                )}
+              </article>
+            );
+          })}
+        <h2>Разбор ответов</h2>
+        {r.ids.map((id, i) =>
+          isExam && i >= 30 ? null : (
+            <details className="card listItem" key={id}>
+              <summary className={r.points[id] ? "yes" : "no"}>
+                {r.points[id] ? "✓" : "×"}　{i + 1}.{" "}
+                {byId[id].name || byId[id].s}
+              </summary>
+              <Key q={byId[id]} ans={r.input[id]} review />
+              {markButton(id)}
+            </details>
+          ),
+        )}
+        <button className="secondary" onClick={() => go("home")}>
+          На главную
+        </button>
+      </section>
+    );
+  }
+  function popup() {
+    if (modal === "welcome")
+      return (
+        <div className="welcome">
+          <div className="portrait">
+            <img src={portrait} alt="Ассистент Чумарев Н. С." />
+          </div>
+          <div className="greet stack">
+            <Brand />
+            <h2>
+              Добро пожаловать на сервер <span>Безумная Микробиология.</span>
+            </h2>
+            <p>
+              Данный тренажер был создан для подготовки к экзамену по
+              микробиологии.
+            </p>
+            <p>
+              Если у Вас есть новые задания или другая уникальная информация -
+              напишите мне в телеграме
+            </p>
+            <TG />
+            <button className="primary" onClick={close}>
+              Начать подготовку <ArrowRight size={19} />
+            </button>
+          </div>
+        </div>
+      );
+    if (modal === "method") return <Method />;
+    if (modal === "settings")
+      return (
+        <div className="stack">
+          <h2>Настройки</h2>
+          {[
+            ["shuffle", "Перемешивать варианты в новых сериях"],
+            ["large", "Увеличить текст заданий"],
+          ].map(([k, v]) => (
+            <label key={k} className="row rule">
+              {v}
+              <input
+                type="checkbox"
+                checked={db[k]}
+                onChange={() => mutate((d) => (d[k] = !d[k]))}
+              />
+            </label>
+          ))}
+          <button className="secondary" onClick={() => show("welcome")}>
+            Посмотреть приветствие
+          </button>
+          <button className="secondary" onClick={() => show("method")}>
+            Методика экзамена
+          </button>
+          <small>
+            {tests.length} тестов, {cases.length} задач, {drugs.length}{" "}
+            препаратов. Ключи из учебных материалов и Quizlet. Ссылки приведены
+            у разобранных вопросов. Материал для учёбы, не руководство по
+            лечению.
+          </small>
+          <button className="text no" onClick={() => show("reset")}>
+            Сбросить прогресс
+          </button>
+        </div>
+      );
+    if (modal === "reset")
+      return (
+        <div className="stack">
+          <h2>Сбросить прогресс?</h2>
+          <p>
+            Все попытки, закладки и результаты в этом браузере будут удалены.
+          </p>
+          <div className="actions">
+            <button className="secondary" onClick={close}>
+              Отмена
+            </button>
+            <button
+              className="primary"
+              onClick={() => {
+                set({ ...empty(), seen: true });
+                go("home");
+              }}
+            >
+              Сбросить
+            </button>
+          </div>
+        </div>
+      );
+    if (modal === "exam")
+      return (
+        <div className="stack">
+          <Method />
+          {exam?.done && (
+            <small>
+              Новый билет заменит предыдущий разбор. Балл сохранится в истории.
+            </small>
+          )}
+          <button className="primary" onClick={startExam}>
+            Начать · 55 минут <ArrowRight size={18} />
+          </button>
+        </div>
+      );
+    if (modal === "replace")
+      return (
+        <div className="stack">
+          <h2>Есть начатая серия</h2>
+          <p>
+            Можно продолжить её или начать новую серию в этом режиме. Уже
+            проверенные ответы останутся в статистике.
+          </p>
+          <div className="actions">
+            <button className="primary" onClick={() => resume(pending.k)}>
+              Продолжить
+            </button>
+            <button
+              className="secondary"
+              onClick={() =>
+                launch(pending.k, pending.arr, pending.label, true)
+              }
+            >
+              Начать новую
+            </button>
+          </div>
+        </div>
+      );
+    if (modal === "finish")
+      return (
+        <div className="stack">
+          <h2>Сдать билет?</h2>
+          <p>
+            Заданий без ответа ·{" "}
+            {active.ids.filter((id) => !answered(active, id)).length} из 32.
+            После сдачи изменить ответы будет нельзя.
+          </p>
+          <div className="actions">
+            <button className="secondary" onClick={close}>
+              Вернуться
+            </button>
+            <button className="primary" onClick={finish}>
+              Сдать билет
+            </button>
+          </div>
+        </div>
+      );
+    if (modal === "map")
+      return (
+        <div className="stack">
+          <h2>Навигация</h2>
+          <small>
+            Нажмите номер задания. Цветом отмечены пройденные задания.
+          </small>
+          <button
+            className="text"
+            onClick={() => {
+              const i = active.ids.findIndex((id) =>
+                active.key === "exam"
+                  ? !answered(active, id)
+                  : !(id in active.points),
+              );
+              if (i >= 0) jump(i);
+              else show("");
+            }}
+          >
+            К первому пропуску <ArrowRight size={16} />
+          </button>
+          <div className="map">
+            {active.ids.map((id, i) => (
+              <button
+                className={
+                  (active.index === i ? "here " : "") +
+                  (active.key === "exam"
+                    ? answered(active, id)
+                      ? "chosen"
+                      : ""
+                    : id in active.points
+                      ? active.points[id]
+                        ? "right"
+                        : "wrong"
+                      : "")
+                }
+                key={id}
+                onClick={() => jump(i)}
+              >
+                {i + 1}
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    const arr = modal === "train" ? tests : modal === "case" ? cases : drugs;
+    return (
+      <div className="stack">
+        <h2>{names[modal]}</h2>
+        <p>
+          {modal === "train"
+            ? "Случайные вопросы с одним или несколькими ответами. После проверки увидите ключ."
+            : "Ответьте устно или письменно, откройте образец и отметьте, что хотите повторить."}
+        </p>
+        {sizes()}
+        <button
+          className="primary"
+          onClick={() => launch(modal, mix(arr).slice(0, size))}
+        >
+          Начать · {size} <ArrowRight size={18} />
+        </button>
+        {modal !== "train" && (
+          <button className="secondary" onClick={() => launch(modal, mix(arr))}>
+            Все карточки · {arr.length}
+          </button>
+        )}
+        {modal === "drug" && (
+          <button
+            className="secondary"
+            onClick={() => launch(modal, mix(arr.filter((q) => q.img)))}
+          >
+            Только с фото · {arr.filter((q) => q.img).length}
+          </button>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className={"wrap " + (db.large ? "large" : "")}>
+      <header>
+        <button className="brand" onClick={() => go("home")}>
+          <Brand />
+          {title}
+        </button>
+        <nav>
+          {[
+            ["home", "Главная"],
+            ["topics", "Темы"],
+            ["progress", "Прогресс"],
+          ].map(([k, v]) => (
+            <button
+              className={page === k ? "current" : ""}
+              key={k}
+              onClick={() => go(k)}
+            >
+              {v}
+            </button>
+          ))}
+        </nav>
+        <div className="tools">
+          <Icon
+            label="Закладки"
+            icon={Bookmark}
+            active={page === "saved"}
+            onClick={() => go("saved")}
+          />
+          <Icon
+            label="Настройки"
+            icon={Settings}
+            onClick={() => show("settings")}
+          />
+        </div>
+      </header>
+      {failed && (
+        <p role="alert" className="no">
+          Браузер заблокировал сохранение. Прогресс доступен только до закрытия
+          страницы.
+        </p>
+      )}
+      {exam && !exam.done && page !== "exam" && (
+        <button className="timer alert" onClick={() => resume("exam")}>
+          <Clock3 size={17} /> Вернуться к экзамену · {clock}
+        </button>
+      )}
+      <main>
+        {active
+          ? active.done
+            ? results(active)
+            : runner(active)
+          : page === "topics"
+            ? topicPage()
+            : page === "progress"
+              ? progress()
+              : counts[page]
+                ? collection(page)
+                : home()}
+      </main>
+      <footer>
+        <span>Новые задания или вопросы?</span>
+        <TG />
+      </footer>
+      {modal && (
+        <Modal key={modal} close={close} wide={modal === "welcome"}>
+          {popup()}
+        </Modal>
+      )}
+      {zoomId && (
+        <Modal wide close={() => zoom(null)}>
+          <img
+            className={"largePhoto " + (zoomId === 14 ? "turn" : "")}
+            src={photos[zoomId]}
+            alt="Упаковка препарата крупным планом"
+          />
+        </Modal>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);
