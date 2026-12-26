@@ -31,6 +31,7 @@ import "@fontsource-variable/manrope";
 import portrait from "./media/welcome.png";
 import bank from "./bank.json";
 import "./style.css";
+import Figure from "./Figure.jsx";
 
 const files = import.meta.glob("./photos/*", {
   eager: true,
@@ -68,7 +69,8 @@ const names = {
 const byId = Object.fromEntries(bank.map((x) => [x.id, x])),
   tests = bank.filter((x) => x.o),
   cases = bank.filter((x) => x.id.startsWith("З")),
-  drugs = bank.filter((x) => x.name);
+  drugs = bank.filter((x) => x.name),
+  examDrugs = drugs.filter((x) => x.img && !x.extra);
 const modes = [
   [
     "train",
@@ -97,8 +99,25 @@ function empty() {
 function read() {
   try {
     const x = { ...empty(), ...JSON.parse(localStorage.getItem(key)) };
-    for (const [k, r] of Object.entries(x.runs))
-      if (!r.ids.every((id) => byId[id])) delete x.runs[k];
+    for (const [k, r] of Object.entries(x.runs)) {
+      if (!r.ids.every((id) => byId[id])) {
+        delete x.runs[k];
+        continue;
+      }
+      if (!r.edition) {
+        r.earlier = r.ids.filter((id) => byId[id].rev && id in r.input);
+        r.edition = 2;
+      }
+      // Extend the current marathon without moving its cursor or changing old answers.
+      if (k === "marathon" && !r.done) {
+        const existing = new Set(r.ids);
+        for (const q of mix(tests.filter((q) => !existing.has(q.id)))) {
+          r.ids.push(q.id);
+          const order = q.o.map((_, i) => i);
+          r.orders[q.id] = x.shuffle ? mix(order) : order;
+        }
+      }
+    }
     return x;
   } catch {
     return empty();
@@ -313,6 +332,7 @@ function Key({ q, ans, review = false }) {
           <div>
             <small>Правильный ответ</small>
             <b>{q.a.map((i) => q.o[i]).join(" · ")}</b>
+            {q.fig && <Figure q={q} j={q.a[0]} />}
           </div>
           {q.e && <p>{q.e}</p>}
         </>
@@ -325,11 +345,12 @@ function Key({ q, ans, review = false }) {
         ))
       )}
       <small>
-        {q.o && !q.e && !q.exam && "Ключ сборника · "}
+        {q.o && !q.url && !q.exam && "Ключ сборника · "}
+        {q.extra && "Вне билета · "}
         {q.id} · {q.loc}{" "}
         {q.url && (
           <a href={q.url} target="_blank" rel="noreferrer">
-            Источник ↗
+            {q.edition ? "По теме ↗" : "Источник ↗"}
           </a>
         )}
       </small>
@@ -429,6 +450,7 @@ function App() {
         orders[q.id] = db.shuffle ? mix(order) : order;
       }
     const run = {
+      edition: 2,
       key: k,
       label,
       date,
@@ -462,7 +484,7 @@ function App() {
     launch("exam", [
       ...mix(tests.filter((x) => x.exam)).slice(0, 30),
       mix(cases)[0],
-      mix(drugs.filter((x) => x.img))[0],
+      mix(examDrugs)[0],
     ]);
   }
   function bookmark(id) {
@@ -923,6 +945,12 @@ function App() {
             {markButton(id)}
           </div>
           <h3>{q.s}</h3>
+          {r.earlier?.includes(id) && (
+            <small>
+              Формулировка обновлена после вашей попытки. Сохранён выбор из
+              предыдущей версии.
+            </small>
+          )}
           {q.o ? (
             <>
               <small>
@@ -930,7 +958,7 @@ function App() {
                   ? "Выберите все подходящие варианты"
                   : "Выберите один вариант"}
               </small>
-              <div className="options">
+              <div className={q.fig ? "options figures" : "options"}>
                 {r.orders[id].map((j, z) => {
                   const sel = ans.includes(j),
                     right = checked && q.a.includes(j);
@@ -952,7 +980,7 @@ function App() {
                       onClick={() => select(j)}
                     >
                       <span className={q.m ? "square" : ""}>{letters[z]}</span>
-                      {q.o[j]}
+                      {q.fig ? <Figure q={q} j={j} /> : q.o[j]}
                       {right ? <Check /> : checked && sel ? <X /> : null}
                     </button>
                   );
@@ -1196,6 +1224,12 @@ function App() {
             );
           })}
         <h2>Разбор ответов</h2>
+        {!!r.earlier?.length && (
+          <small>
+            В этой попытке есть ответы из предыдущей версии. Обновлены задания{" "}
+            {r.earlier.join(", ")}.
+          </small>
+        )}
         {r.ids.map((id, i) =>
           isExam && i >= 30 ? null : (
             <details className="card listItem" key={id}>
@@ -1401,6 +1435,13 @@ function App() {
         </div>
       );
     const arr = modal === "train" ? tests : modal === "case" ? cases : drugs;
+    const fresh = arr.filter((q) => q.edition === 2);
+    const studyNew = () => {
+      const recent = mix(fresh).sort(
+        (a, b) => (db.stats[a.id]?.n || 0) - (db.stats[b.id]?.n || 0),
+      );
+      launch(modal, recent.slice(0, size), names[modal] + " · Новые");
+    };
     return (
       <div className="stack">
         <h2>{names[modal]}</h2>
@@ -1416,9 +1457,23 @@ function App() {
         >
           Начать · {size} <ArrowRight size={18} />
         </button>
+        <button className="secondary" onClick={studyNew}>
+          Только новые · {Math.min(fresh.length, size)} из {fresh.length}
+        </button>
+        <small>
+          В новой подборке сначала идут задания, которые вы решали реже.
+        </small>
         {modal !== "train" && (
           <button className="secondary" onClick={() => launch(modal, mix(arr))}>
             Все карточки · {arr.length}
+          </button>
+        )}
+        {modal === "drug" && (
+          <button
+            className="secondary"
+            onClick={() => launch(modal, mix(examDrugs), "Препараты из билета")}
+          >
+            Фото для экзамена · {examDrugs.length}
           </button>
         )}
         {modal === "drug" && (

@@ -1235,3 +1235,30 @@ dialog.wide {
     display: none;
   }
 }
+.figures {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.figures .option {
+  flex-direction: column;
+  position: relative;
+  padding: 18px 8px;
+  gap: 4px;
+}
+.figures .option > svg:not(.specimen) {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+}
+svg.specimen,
+.option svg.specimen {
+  display: block;
+  color: #70e8da;
+  max-width: 95%;
+  width: 180px;
+  height: auto;
+  margin: 6px auto;
+}
+.figures .option.right .specimen,
+.figures .option.wrong .specimen {
+  color: inherit;
+}

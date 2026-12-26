@@ -41,3 +41,22 @@ test("Every case has an answer and every photo has a card", () => {
   }
   assert.equal(photos.length, bank.filter((q) => q.img).length);
 });
+test("New material has a source, distinct options and unambiguous keys", () => {
+  const update = bank.filter((x) => x.edition === 2);
+  assert.ok(update.length > 0);
+  for (const q of update) {
+    assert.equal(new URL(q.url).protocol, "https:", q.id);
+    if (!q.o) continue;
+    assert.equal(q.m, q.a.length > 1, q.id);
+    assert.ok(q.a.length < q.o.length, q.id);
+    assert.equal(
+      new Set(q.o.map((x) => x.trim().toLowerCase())).size,
+      q.o.length,
+      q.id,
+    );
+    assert.ok(q.t >= 0 && q.t < 9);
+    if (q.fig) assert.equal(q.fig.length, q.o.length);
+  }
+  assert.equal(update.filter((q) => q.fig).length, 4);
+  assert.ok(bank.filter((q) => q.img && !q.extra).length >= 17);
+});
