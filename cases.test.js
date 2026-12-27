@@ -6,18 +6,30 @@ const cases = JSON.parse(readFileSync("src/bank.json", "utf8")).filter((q) =>
   q.id.startsWith("З"),
 );
 test("Case sources and separate exam pool", () => {
-  assert.equal(cases.length, 176);
-  assert.equal(cases.filter((x) => !x.partial).length, 100);
+  assert.equal(cases.length, 200);
+  assert.equal(cases.filter((x) => !x.partial).length, 173);
   assert.equal(
     new Set(cases.map((q) => q.s.toLowerCase().replace(/[^а-яa-z0-9]/g, "")))
       .size,
-    176,
+    200,
   );
   const ids = new Set(cases.map((q) => q.id));
   for (let i = 12; i <= 20; i++) assert(!ids.has("З" + i));
-  const added = cases.filter((x) => x.edition === 6);
-  assert.equal(added.length, 118);
-  assert.equal(new Set(added.map((x) => x.group)).size, 118);
+  const added = cases.filter((x) => x.edition >= 6);
+  assert.equal(added.length, 142);
+  assert.equal(new Set(added.map((x) => x.group)).size, 142);
+  const newCases = added.filter((q) => q.edition === 7);
+  const expanded = added.filter((q) => q.restored);
+  assert.equal(newCases.length, 24);
+  assert.equal(expanded.length, 49);
+  for (const q of [...newCases, ...expanded]) {
+    assert(!q.partial && !q.loc.includes("фрагмент"), q.id);
+    const numbers = [...q.s.matchAll(/^([1-9])\. /gm)].map((m) => Number(m[1]));
+    assert.deepEqual(numbers, numbers.map((_, i) => i + 1), q.id);
+    assert.ok(numbers.length || q.s.endsWith("?"), q.id);
+  }
+  assert.match(cases.find(q => q.id === "З174").s, /Хронизации у здоровых людей нет/);
+  assert.equal(cases.find(q => q.id === "З160").s.split("\n").length, 4);
   for (const q of added) {
     assert.match(q.loc, /^И\d+ с\. \d+ №/);
     assert.doesNotMatch(q.s, /Эталон ответа|Ответ:|\uFFFE|Вопросы:/i);

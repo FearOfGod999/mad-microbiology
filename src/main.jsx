@@ -137,6 +137,12 @@ function read() {
       }
       if (r.edition < 3 && r.ids.includes("Т0377") && r.input["Т0377"])
         r.earlier = [...new Set([...(r.earlier || []), "Т0377"])];
+      if (!r.caseRevision) {
+        const updated = r.ids.filter((id) => byId[id].restored && id in r.input);
+        if (updated.length)
+          r.earlier = [...new Set([...(r.earlier || []), ...updated])];
+        r.caseRevision = 7;
+      }
       // Extend the current marathon without moving its cursor or changing old answers.
       if (k === "marathon" && !r.done) {
         const existing = new Set(r.ids);
@@ -687,6 +693,7 @@ function App() {
       }
     const run = {
       edition: 5,
+      caseRevision: 7,
       drill,
       flash,
       key: k,
@@ -1164,7 +1171,7 @@ function App() {
           )}
           {r.earlier?.includes(id) && (
             <small>
-              Формулировка обновлена после вашей попытки. Сохранён выбор из
+              Формулировка обновлена после вашей попытки. Сохранён ответ из
               предыдущей версии.
             </small>
           )}
