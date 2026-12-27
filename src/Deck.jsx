@@ -526,6 +526,7 @@ export default function Deck({
                         <div className="faceBody">
                           {side ? (
                             <>
+                              {q.group && <small>{q.loc}</small>}
                               {q.a.map((v, i) => (
                                 <div key={i}>
                                   <small>
@@ -542,7 +543,10 @@ export default function Deck({
                           ) : q.name ? (
                             <h2>{q.name}</h2>
                           ) : (
-                            <p>{q.s}</p>
+                            <>
+                              {q.partial && <small>Фрагмент задачи</small>}
+                              <p>{q.s}</p>
+                            </>
                           )}
                         </div>
                         <button

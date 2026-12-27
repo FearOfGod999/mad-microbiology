@@ -33,6 +33,7 @@ import {
 import "@fontsource-variable/manrope";
 import office from "./media/office.webp";
 import verdict from "./media/verdict.webp";
+import { retireCases } from "./retire.js";
 import { verdictScore } from "./verdict.js";
 import portrait from "./media/welcome.png";
 import bank from "./bank.json";
@@ -99,6 +100,8 @@ const modes = [
   ["photo", Images, "Распознавание по фото"],
   ["errors", Focus, "Повторить сложные вопросы"],
 ];
+// This placeholder is only reachable in submitted legacy tickets.
+byId.archived = { id: "archived", s: "Задача снята с публикации", a: [] };
 const key = "madMicro.1";
 function empty() {
   return {
@@ -115,6 +118,7 @@ function read() {
   try {
     const stored = JSON.parse(localStorage.getItem(key));
     const x = { ...empty(), ...stored, seen: stored?.seen ?? Boolean(stored) };
+    retireCases(x, cases[0].id);
     for (const [k, r] of Object.entries(x.runs)) {
       if (!r.ids.every((id) => byId[id])) {
         delete x.runs[k];
@@ -414,9 +418,18 @@ function Key({ q, ans, review = false }) {
         {q.id} · {q.loc}{" "}
         {q.url && (
           <a href={q.url} target="_blank" rel="noreferrer">
-            {q.edition ? "По теме ↗" : "Источник ↗"}
+            {q.group ? "Сверка ↗" : q.edition ? "По теме ↗" : "Источник ↗"}
           </a>
         )}
+        {q.refs?.map((link, i) => (
+          <React.Fragment key={link}>
+            {" "}
+            ·{" "}
+            <a href={link} target="_blank" rel="noreferrer">
+              Источник {i + 2} ↗
+            </a>
+          </React.Fragment>
+        ))}
       </small>
     </div>
   );
@@ -712,7 +725,7 @@ function App() {
   function startExam() {
     launch("exam", [
       ...mix(tests.filter((x) => x.exam)).slice(0, 30),
-      mix(cases)[0],
+      mix(cases.filter((q) => !q.partial))[0],
       mix(examDrugs)[0],
     ]);
   }
@@ -1140,6 +1153,15 @@ function App() {
             {markButton(id)}
           </div>
           <h3>{q.name && !q.visual ? q.name : q.s}</h3>
+          {r.changedCase && i === 30 && (
+            <small>
+              Задача в этом билете заменена после обновления банка. Остальные
+              ответы сохранены.
+            </small>
+          )}
+          {q.partial && (
+            <small>Фрагмент задачи · {q.loc.split(" · ")[0]}</small>
+          )}
           {r.earlier?.includes(id) && (
             <small>
               Формулировка обновлена после вашей попытки. Сохранён выбор из
@@ -1299,7 +1321,10 @@ function App() {
     const isExam = r.key === "exam",
       all = Object.keys(r.points).length === r.ids.length;
     const bad = r.ids.filter(
-      (id) => id in r.points && r.points[id] < (isExam ? weight(id) : 1),
+      (id) =>
+        id !== "archived" &&
+        id in r.points &&
+        r.points[id] < (isExam ? weight(id) : 1),
     );
     const total = isExam ? 100 : r.ids.length;
     return (
@@ -1328,7 +1353,9 @@ function App() {
               <p>
                 {all
                   ? "Учебный результат за билет с учётом самооценки."
-                  : "Промежуточный результат. Оцените обе письменные части ниже."}
+                  : r.ids.includes("archived")
+                    ? "Архивный билет. Сохранены только выставленные баллы."
+                    : "Промежуточный результат. Оцените обе письменные части ниже."}
               </p>
             </>
           ) : (
@@ -1377,6 +1404,16 @@ function App() {
         </div>
         {isExam &&
           r.ids.slice(30).map((id) => {
+            if (id === "archived")
+              return (
+                <article key={id} className="card problem stack">
+                  <h2>Задача снята с публикации</h2>
+                  <p>
+                    Оценка в старом билете — {r.points[id] ?? "не выставлена"}.{" "}
+                    {r.input[id]?.[0]}
+                  </p>
+                </article>
+              );
             const q = byId[id],
               max = weight(id),
               a = r.input[id] || [];
