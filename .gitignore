@@ -6,3 +6,6 @@ dist/
 .DS_Store
 Thumbs.db
 
+
+/src/bank.json
+/src/photos/
