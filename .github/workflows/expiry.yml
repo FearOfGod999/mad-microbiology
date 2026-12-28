@@ -1,0 +1,18 @@
+name: Проверка сроков доступа
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Запустить проверку очереди в Supabase
+        run: |
+          curl --silent --show-error --fail --retry 2 --max-time 25 \
+            -H 'Origin: https://fearofgod999.github.io' \
+            -H 'Content-Type: application/json' \
+            -d '{"op":"info"}' \
+            'https://kddccbkktqzszljyrqdm.supabase.co/functions/v1/med-access' >/dev/null
